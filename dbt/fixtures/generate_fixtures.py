@@ -14,32 +14,110 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 
-CMS_SOURCE_COLUMNS = """Rndrng_NPI Rndrng_Prvdr_Last_Org_Name Rndrng_Prvdr_First_Name Rndrng_Prvdr_MI
-Rndrng_Prvdr_Crdntls Rndrng_Prvdr_Ent_Cd Rndrng_Prvdr_St1 Rndrng_Prvdr_St2 Rndrng_Prvdr_City
-Rndrng_Prvdr_State_Abrvtn Rndrng_Prvdr_State_FIPS Rndrng_Prvdr_Zip5 Rndrng_Prvdr_RUCA
-Rndrng_Prvdr_RUCA_Desc Rndrng_Prvdr_Cntry Rndrng_Prvdr_Type Rndrng_Prvdr_Mdcr_Prtcptg_Ind
-Tot_HCPCS_Cds Tot_Benes Tot_Srvcs Tot_Sbmtd_Chrg Tot_Mdcr_Alowd_Amt Tot_Mdcr_Pymt_Amt
-Tot_Mdcr_Stdzd_Amt Drug_Sprsn_Ind Drug_Tot_HCPCS_Cds Drug_Tot_Benes Drug_Tot_Srvcs
-Drug_Sbmtd_Chrg Drug_Mdcr_Alowd_Amt Drug_Mdcr_Pymt_Amt Drug_Mdcr_Stdzd_Amt Med_Sprsn_Ind
-Med_Tot_HCPCS_Cds Med_Tot_Benes Med_Tot_Srvcs Med_Sbmtd_Chrg Med_Mdcr_Alowd_Amt
-Med_Mdcr_Pymt_Amt Med_Mdcr_Stdzd_Amt Bene_Avg_Age Bene_Age_LT_65_Cnt Bene_Age_65_74_Cnt
-Bene_Age_75_84_Cnt Bene_Age_GT_84_Cnt Bene_Feml_Cnt Bene_Male_Cnt Bene_Race_Wht_Cnt
-Bene_Race_Black_Cnt Bene_Race_API_Cnt Bene_Race_Hspnc_Cnt Bene_Race_NatInd_Cnt
-Bene_Race_Othr_Cnt Bene_Dual_Cnt Bene_Ndual_Cnt Bene_CC_BH_ADHD_OthCD_V1_Pct
-Bene_CC_BH_Alcohol_Drug_V1_Pct Bene_CC_BH_Tobacco_V1_Pct Bene_CC_BH_Alz_NonAlzdem_V2_Pct
-Bene_CC_BH_Anxiety_V1_Pct Bene_CC_BH_Bipolar_V1_Pct Bene_CC_BH_Mood_V2_Pct
-Bene_CC_BH_Depress_V1_Pct Bene_CC_BH_PD_V1_Pct Bene_CC_BH_PTSD_V1_Pct
-Bene_CC_BH_Schizo_OthPsy_V1_Pct Bene_CC_PH_Asthma_V2_Pct Bene_CC_PH_Afib_V2_Pct
-Bene_CC_PH_Cancer6_V2_Pct Bene_CC_PH_CKD_V2_Pct Bene_CC_PH_COPD_V2_Pct
-Bene_CC_PH_Diabetes_V2_Pct Bene_CC_PH_HF_NonIHD_V2_Pct Bene_CC_PH_Hyperlipidemia_V2_Pct
-Bene_CC_PH_Hypertension_V2_Pct Bene_CC_PH_IschemicHeart_V2_Pct Bene_CC_PH_Osteoporosis_V2_Pct
-Bene_CC_PH_Parkinson_V2_Pct Bene_CC_PH_Arthritis_V2_Pct Bene_CC_PH_Stroke_TIA_V2_Pct
-Bene_Avg_Risk_Scre""".split()
+CMS_SOURCE_COLUMNS = [
+    "Rndrng_NPI",
+    "Rndrng_Prvdr_Last_Org_Name",
+    "Rndrng_Prvdr_First_Name",
+    "Rndrng_Prvdr_MI",
+    "Rndrng_Prvdr_Crdntls",
+    "Rndrng_Prvdr_Ent_Cd",
+    "Rndrng_Prvdr_St1",
+    "Rndrng_Prvdr_St2",
+    "Rndrng_Prvdr_City",
+    "Rndrng_Prvdr_State_Abrvtn",
+    "Rndrng_Prvdr_State_FIPS",
+    "Rndrng_Prvdr_Zip5",
+    "Rndrng_Prvdr_RUCA",
+    "Rndrng_Prvdr_RUCA_Desc",
+    "Rndrng_Prvdr_Cntry",
+    "Rndrng_Prvdr_Type",
+    "Rndrng_Prvdr_Mdcr_Prtcptg_Ind",
+    "Tot_HCPCS_Cds",
+    "Tot_Benes",
+    "Tot_Srvcs",
+    "Tot_Sbmtd_Chrg",
+    "Tot_Mdcr_Alowd_Amt",
+    "Tot_Mdcr_Pymt_Amt",
+    "Tot_Mdcr_Stdzd_Amt",
+    "Drug_Sprsn_Ind",
+    "Drug_Tot_HCPCS_Cds",
+    "Drug_Tot_Benes",
+    "Drug_Tot_Srvcs",
+    "Drug_Sbmtd_Chrg",
+    "Drug_Mdcr_Alowd_Amt",
+    "Drug_Mdcr_Pymt_Amt",
+    "Drug_Mdcr_Stdzd_Amt",
+    "Med_Sprsn_Ind",
+    "Med_Tot_HCPCS_Cds",
+    "Med_Tot_Benes",
+    "Med_Tot_Srvcs",
+    "Med_Sbmtd_Chrg",
+    "Med_Mdcr_Alowd_Amt",
+    "Med_Mdcr_Pymt_Amt",
+    "Med_Mdcr_Stdzd_Amt",
+    "Bene_Avg_Age",
+    "Bene_Age_LT_65_Cnt",
+    "Bene_Age_65_74_Cnt",
+    "Bene_Age_75_84_Cnt",
+    "Bene_Age_GT_84_Cnt",
+    "Bene_Feml_Cnt",
+    "Bene_Male_Cnt",
+    "Bene_Race_Wht_Cnt",
+    "Bene_Race_Black_Cnt",
+    "Bene_Race_API_Cnt",
+    "Bene_Race_Hspnc_Cnt",
+    "Bene_Race_NatInd_Cnt",
+    "Bene_Race_Othr_Cnt",
+    "Bene_Dual_Cnt",
+    "Bene_Ndual_Cnt",
+    "Bene_CC_BH_ADHD_OthCD_V1_Pct",
+    "Bene_CC_BH_Alcohol_Drug_V1_Pct",
+    "Bene_CC_BH_Tobacco_V1_Pct",
+    "Bene_CC_BH_Alz_NonAlzdem_V2_Pct",
+    "Bene_CC_BH_Anxiety_V1_Pct",
+    "Bene_CC_BH_Bipolar_V1_Pct",
+    "Bene_CC_BH_Mood_V2_Pct",
+    "Bene_CC_BH_Depress_V1_Pct",
+    "Bene_CC_BH_PD_V1_Pct",
+    "Bene_CC_BH_PTSD_V1_Pct",
+    "Bene_CC_BH_Schizo_OthPsy_V1_Pct",
+    "Bene_CC_PH_Asthma_V2_Pct",
+    "Bene_CC_PH_Afib_V2_Pct",
+    "Bene_CC_PH_Cancer6_V2_Pct",
+    "Bene_CC_PH_CKD_V2_Pct",
+    "Bene_CC_PH_COPD_V2_Pct",
+    "Bene_CC_PH_Diabetes_V2_Pct",
+    "Bene_CC_PH_HF_NonIHD_V2_Pct",
+    "Bene_CC_PH_Hyperlipidemia_V2_Pct",
+    "Bene_CC_PH_Hypertension_V2_Pct",
+    "Bene_CC_PH_IschemicHeart_V2_Pct",
+    "Bene_CC_PH_Osteoporosis_V2_Pct",
+    "Bene_CC_PH_Parkinson_V2_Pct",
+    "Bene_CC_PH_Arthritis_V2_Pct",
+    "Bene_CC_PH_Stroke_TIA_V2_Pct",
+    "Bene_Avg_Risk_Scre",
+]
 
-LEIE_COLUMNS = (
-    "LASTNAME FIRSTNAME MIDNAME BUSNAME GENERAL SPECIALTY UPIN NPI DOB ADDRESS CITY STATE ZIP "
-    "EXCLTYPE EXCLDATE REINDATE WAIVERDATE WVRSTATE"
-).split()
+LEIE_COLUMNS = [
+    "LASTNAME",
+    "FIRSTNAME",
+    "MIDNAME",
+    "BUSNAME",
+    "GENERAL",
+    "SPECIALTY",
+    "UPIN",
+    "NPI",
+    "DOB",
+    "ADDRESS",
+    "CITY",
+    "STATE",
+    "ZIP",
+    "EXCLTYPE",
+    "EXCLDATE",
+    "REINDATE",
+    "WAIVERDATE",
+    "WVRSTATE",
+]
 
 
 def raw_name(column: str) -> str:

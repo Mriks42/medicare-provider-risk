@@ -1,0 +1,63 @@
+{
+  "result_count": 1,
+  "results": [
+    {
+      "addresses": [
+        {
+          "address_1": "100 EXAMPLE AVE",
+          "address_purpose": "LOCATION",
+          "address_type": "DOM",
+          "city": "ST. LOUIS",
+          "country_code": "US",
+          "postal_code": "631010000",
+          "state": "MO"
+        },
+        {
+          "address_1": "PO BOX 1",
+          "address_purpose": "MAILING",
+          "address_type": "DOM",
+          "city": "CLAYTON",
+          "country_code": "US",
+          "postal_code": "631050000",
+          "state": "MO"
+        }
+      ],
+      "basic": {
+        "credential": "MD",
+        "enumeration_date": "2006-04-05",
+        "first_name": "TERRY",
+        "last_name": "O'SAMPLE-DOE",
+        "middle_name": "QUINN",
+        "status": "A"
+      },
+      "enumeration_type": "NPI-1",
+      "number": "1999999999",
+      "other_names": [
+        {
+          "code": "1",
+          "first_name": "TERRY",
+          "last_name": "SAMPLE",
+          "middle_name": "Q",
+          "type": "Former Name"
+        }
+      ],
+      "practiceLocations": [
+        {
+          "address_1": "5 EXAMPLE PLAZA",
+          "address_purpose": "LOCATION",
+          "city": "BELLEVILLE",
+          "state": "IL"
+        }
+      ],
+      "taxonomies": [
+        {
+          "code": "207R00000X",
+          "desc": "Internal Medicine",
+          "license": "000000",
+          "primary": true,
+          "state": "KS"
+        }
+      ]
+    }
+  ]
+}
