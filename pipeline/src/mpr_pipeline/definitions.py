@@ -35,6 +35,12 @@ clean_job = dg.define_asset_job(
     ),
 )
 
+features_job = dg.define_asset_job(
+    "features_job",
+    selection=dg.AssetSelection.groups("features"),
+    description="dbt features and labels per provider-year, with the no-leakage tests.",
+)
+
 defs = dg.Definitions(
     assets=[
         cms_by_provider_files,
@@ -44,7 +50,7 @@ defs = dg.Definitions(
         mpr_dbt_assets,
         npi_matching,
     ],
-    jobs=[ingest_job, clean_job],
+    jobs=[ingest_job, clean_job, features_job],
     resources={
         "storage": StorageResource.from_settings(settings),
         "snowflake": snowflake_resource(settings),

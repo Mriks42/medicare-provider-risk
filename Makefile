@@ -30,7 +30,7 @@ DBT_ENV := set -a && . ./.env && set +a && \
 DBT := cd dbt && uv run dbt
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test lint dagster-dev ingest-dev clean-dev dbt-ci dbt-parse dbt-build dbt-fixtures tf-outputs tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down
+.PHONY: help setup test lint dagster-dev ingest-dev clean-dev features-dev feature-examples dbt-ci dbt-parse dbt-build dbt-fixtures tf-outputs tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -47,7 +47,7 @@ test: ## Run the Python tests
 lint: ## Lint, check formatting and type-check
 	uv run ruff check .
 	uv run ruff format --check .
-	uv run mypy libs/common/src pipeline/src
+	uv run mypy libs/common/src pipeline/src ml/src
 
 dagster-dev: ## Open the Dagster UI at http://localhost:3000
 	@mkdir -p $(DAGSTER_HOME)
@@ -61,6 +61,10 @@ clean-dev: dbt-parse ## dbt clean layer + LEIE->NPI matching on Snowflake (slow 
 	@mkdir -p $(DAGSTER_HOME)
 	uv run dagster job execute -m $(DAGSTER_MODULE) -j clean_job
 
+features-dev: dbt-parse ## dbt features and labels on Snowflake, with the no-leakage tests
+	@mkdir -p $(DAGSTER_HOME)
+	uv run dagster job execute -m $(DAGSTER_MODULE) -j features_job
+
 # ---------------------------------------------------------------------
 # dbt
 # ---------------------------------------------------------------------
@@ -72,6 +76,9 @@ dbt-parse: ## Write dbt/target/manifest.json (Dagster reads it to build the dbt 
 
 dbt-build: ## dbt build on Snowflake (ARGS="--select provider_year" to narrow it)
 	$(DBT_ENV) $(DBT) build --target snowflake --profiles-dir . $(ARGS)
+
+feature-examples: ## Print 5 example provider-years in plain English (Snowflake)
+	uv run python -m mpr_ml.show_examples
 
 dbt-fixtures: ## Regenerate the synthetic CSV fixtures in dbt/fixtures
 	uv run python dbt/fixtures/generate_fixtures.py

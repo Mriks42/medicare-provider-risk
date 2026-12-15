@@ -4,18 +4,19 @@ version = "0.1.0"
 description = "Ranks Medicare providers by fraud risk for investigators. Prioritization, not a fraud verdict."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-dependencies = ["mpr-common", "mpr-pipeline"]
+dependencies = ["mpr-common", "mpr-pipeline", "mpr-ml"]
 
 [tool.uv]
 # The root is a virtual workspace: it only ties the members together under one uv.lock.
 package = false
 
 [tool.uv.workspace]
-members = ["libs/common", "pipeline"]
+members = ["libs/common", "pipeline", "ml"]
 
 [tool.uv.sources]
 mpr-common = { workspace = true }
 mpr-pipeline = { workspace = true }
+mpr-ml = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -40,7 +41,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 ignore = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["mpr_common", "mpr_pipeline"]
+known-first-party = ["mpr_common", "mpr_pipeline", "mpr_ml"]
 
 [tool.ruff.lint.per-file-ignores]
 # Dagster resolves config and resource types from real (not string) annotations.
