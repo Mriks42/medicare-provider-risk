@@ -1,0 +1,4 @@
+"MODEL_NAME","MODEL_VERSION","ALIAS","MODEL_RUN_ID","TRAIN_YEARS","VALID_YEAR","TEST_YEAR","LABEL_WINDOW","N_FEATURES","REPORT","RECORDED_AT"
+"mpr-fraud-risk","1","","mlflow-1","[2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021]","2022","2023","2","89","{""results"": {""lightgbm"": {""test"": {""pr_auc"": 0.001}}}}","2026-11-01 10:00:00+00:00"
+"mpr-fraud-risk","2","champion","mlflow-2","[2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021]","2022","2023","2","89","{""results"": {""lightgbm"": {""test"": {""pr_auc"": 0.001}}}}","2026-12-14 10:00:00+00:00"
+"mpr-fraud-risk","2","champion","mlflow-2","[2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021]","2022","2023","2","89","{""results"": {""lightgbm"": {""test"": {""pr_auc"": 0.001}}}}","2026-12-15 10:00:00+00:00"

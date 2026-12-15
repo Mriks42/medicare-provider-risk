@@ -36,6 +36,11 @@ models:
     features:
       +schema: FEATURES
       +materialized: table
+    serving:
+      # What the app reads (via the S3 export and Postgres). Tables built from scores; views
+      # over the OPS monitoring tables, so the export always sees their latest rows.
+      +schema: SERVING
+      +materialized: table
 
 seeds:
   mpr:

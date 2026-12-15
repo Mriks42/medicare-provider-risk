@@ -1,0 +1,4 @@
+"SCORE_RUN_ID","RUN_KEY","REF_YEAR","CUR_YEAR","FEATURE","LABEL","PSI","LEVEL","REF_MEAN","CUR_MEAN","REF_MEDIAN","CUR_MEDIAN","REF_MISSING_SHARE","CUR_MISSING_SHARE","COMPUTED_AT"
+"run-old","dagster-run-old","2022","2023","pay_per_bene","pay per bene","0.30","major","1.0","1.1","1.0","1.05","0.0","0.0","2026-11-01 10:05:00+00:00"
+"run-new","dagster-run-new","2022","2023","model_score","model score","0.02","stable","1.0","1.1","1.0","1.05","0.0","0.0","2026-12-15 10:05:00+00:00"
+"run-new","dagster-run-new","2022","2023","pay_per_bene","pay per bene","0.12","moderate","1.0","1.1","1.0","1.05","0.0","0.0","2026-12-15 10:05:00+00:00"

@@ -1,0 +1,4 @@
+"SCORE_RUN_ID","RUN_KEY","MODEL_NAME","MODEL_VERSION","MODEL_RUN_ID","YEARS","ROWS_SCORED","FINGERPRINT","SCORING_VERSION","STATUS","STARTED_AT","FINISHED_AT","SECONDS","DETAILS"
+"run-old","dagster-run-old","mpr-fraud-risk","1","mlflow-1","[2022]","16","fp-run-old","1","complete","2026-11-01 10:05:00+00:00","2026-11-01 10:05:00+00:00","12.5","{}"
+"run-new","dagster-run-new","mpr-fraud-risk","2","mlflow-2","[2022, 2023]","16","fp-run-new","1","complete","2026-12-15 10:05:00+00:00","2026-12-15 10:05:00+00:00","12.5","{}"
+"run-failed","dagster-run-failed","mpr-fraud-risk","3","mlflow-3","[2023]","16","fp-run-failed","1","failed","2026-12-16 10:05:00+00:00","2026-12-16 10:05:00+00:00","12.5","{}"

@@ -76,3 +76,17 @@
     {%- endfor %}
     )
 {%- endmacro %}
+
+
+{# Continuous percentile (0-1) of an expression within a GROUP BY. #}
+{% macro pctl(expr, fraction) -%}
+    {{ return(adapter.dispatch('pctl', 'mpr')(expr, fraction)) }}
+{%- endmacro %}
+
+{% macro snowflake__pctl(expr, fraction) -%}
+    percentile_cont({{ fraction }}) within group (order by {{ expr }})
+{%- endmacro %}
+
+{% macro default__pctl(expr, fraction) -%}
+    quantile_cont({{ expr }}, {{ fraction }})
+{%- endmacro %}

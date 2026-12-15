@@ -1,0 +1,4 @@
+"RUN_KEY","INVOCATION_ID","UNIQUE_ID","RESOURCE_TYPE","NAME","STATUS","FAILURES","ROWS_AFFECTED","EXECUTION_SECONDS","MESSAGE","COMPLETED_AT"
+"dagster-run-old","inv-dagster-run-old","test.mpr.not_null_provider_year_npi","test","not_null_provider_year_npi","pass","0","","0.5","","2026-11-01 10:00:00+00:00"
+"dagster-run-new","inv-dagster-run-new","test.mpr.not_null_provider_year_npi","test","not_null_provider_year_npi","pass","0","","0.5","","2026-12-15 10:00:00+00:00"
+"dagster-run-new","inv-dagster-run-new","test.mpr.unique_provider_risk_npi","test","unique_provider_risk_npi","pass","0","","0.5","","2026-12-15 10:04:00+00:00"

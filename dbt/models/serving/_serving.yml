@@ -1,0 +1,109 @@
+version: 2
+
+# The serving layer: exactly what the app reads. Exported as Parquet to s3://<lake>/serving/ and
+# loaded into Postgres (schema serving). Keys and indexes for Postgres: libs/common serving.py.
+
+models:
+  - name: provider_risk
+    description: >
+      The risk list. One row per provider in the latest data year of the latest complete scoring
+      run: rank (1 = highest risk), percentile (100 = top), tier (high = top 1%, elevated = top
+      5%), top reasons in plain English, and whether LEIE already excludes the provider.
+      Prioritization for investigators, not a fraud verdict.
+    data_tests:
+      - expression_is_true:
+          arguments:
+            expression: "rank between 1 and n_scored and percentile > 0 and percentile <= 100"
+      - expression_is_true:
+          arguments:
+            # tiers follow rank: every high provider ranks above every elevated one, and so on
+            expression: "tier <> 'high' or rank <= ceil(0.01 * n_scored)"
+    columns:
+      - name: npi
+        data_tests: [not_null, unique]
+      - name: tier
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [high, elevated, low]
+      - name: rank
+        data_tests: [not_null]
+
+  - name: provider_scores
+    description: Every provider-year of every complete scoring run (risk history; no reasons).
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [score_run_id, npi, data_year]
+    columns:
+      - name: tier
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [high, elevated, low]
+
+  - name: provider_years
+    description: Billing history and peer comparisons for every provider in the latest scoring run.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [npi, data_year]
+
+  - name: peer_groups
+    description: >
+      Distribution (p25-p99) of payment per beneficiary, services per beneficiary, payment per
+      service and total payment per specialty and state in the latest scored year; state 'ALL'
+      is the national row. With counts of providers in each risk tier.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [data_year, specialty, state]
+
+  - name: model_info
+    description: Each model version used for scoring, its split and its results report (JSON).
+    columns:
+      - name: model_version
+        data_tests: [not_null, unique]
+
+  - name: data_freshness
+    description: Latest freshness check per source (LEIE, supplements, CMS, NPI Registry, labels, scores).
+    columns:
+      - name: source
+        data_tests: [not_null, unique]
+      - name: status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [ok, stale, attention, unknown]
+
+  - name: pipeline_runs
+    description: The last 100 pipeline runs, with status, duration and Snowflake credits.
+    columns:
+      - name: run_key
+        data_tests: [not_null, unique]
+
+  - name: dbt_results
+    description: Every dbt model, seed and test result of the latest run that ran dbt.
+
+  - name: live_check
+    description: >
+      Per monthly LEIE file and check kind: how many providers it newly excluded for fraud,
+      how many were in the scored billing year before, and how many the model had in its top
+      1%, 5% and 10% (expected under a random ranking: 1%, 5%, 10%).
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [leie_month, check_kind, model_version]
+
+  - name: live_check_providers
+    description: Live check detail, one row per newly excluded provider and check kind.
+    columns:
+      - name: check_kind
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [prospective, retrospective]
+
+  - name: feature_drift
+    description: PSI per feature (and of the model score) for the latest scoring run.

@@ -1,0 +1,4 @@
+"RUN_KEY","SOURCE","DESCRIPTION","LATEST_RELEASE","COVERAGE","AGE_DAYS","STATUS","DETAIL","LAST_DOWNLOADED_AT","LAST_LOADED_AT","CHECKED_AT"
+"dagster-run-new","leie","leie","2026-12-10","fixture","5","stale","","2026-11-12 09:30:00+00:00","2026-11-12 09:30:00+00:00","2026-11-12 09:30:00+00:00"
+"dagster-run-new","leie","leie","2026-12-10","fixture","5","ok","","2026-12-15 10:06:00+00:00","2026-12-15 10:06:00+00:00","2026-12-15 10:06:00+00:00"
+"dagster-run-new","cms_by_provider","cms_by_provider","2026-12-10","fixture","5","ok","","2026-12-15 10:06:00+00:00","2026-12-15 10:06:00+00:00","2026-12-15 10:06:00+00:00"

@@ -414,6 +414,242 @@ def main() -> None:
             result(duplicate_a, "", "none", "name_state", "no candidates"),
         ],
     )
+    write_scoring_fixtures(exclusion_id(fraud_no_npi), exclusion_id(fraud_with_npi))
+
+
+def write_scoring_fixtures(excl_no_npi: str, excl_with_npi: str) -> None:
+    """ML and OPS tables written by the M5 Python assets, for the serving models.
+
+    Cases: the latest complete run wins over an older run and over a newer FAILED run (which
+    even left a row behind); a model recorded twice is reported once; the live check has a
+    retrospective and a prospective row; freshness keeps only each source's latest check.
+    """
+    reason = (
+        '[{"feature":"services_per_bene_z_spec_state","contribution":0.41,'
+        '"sentence":"Services per beneficiary was 3.1 standard deviations above the average '
+        'for Internal Medicine providers in IL."}]'
+    )
+    order_2023 = ["1000000015", "1000000001", "1000000011", "1000000004", "1000000006",
+                  "1000000007", "1000000010", "1000000003"]  # fmt: skip
+    order_2022 = ["1000000015", "1000000011", "1000000001", "1000000004", "1000000006",
+                  "1000000007", "1000000010", "1000000002"]  # fmt: skip
+
+    def score(run: str, npi: str, year: int, rank: int, n: int, version: str) -> dict[str, str]:
+        return {
+            "SCORE_RUN_ID": run,
+            "NPI": npi,
+            "DATA_YEAR": str(year),
+            "SCORE": f"{0.9 / rank:.4f}",
+            "RANK": str(rank),
+            "N_SCORED": str(n),
+            "PERCENTILE": f"{100 * (n - rank + 1) / n:.4f}",
+            "TIER": "high" if rank == 1 else "low",
+            "TOP_REASON": "Services per beneficiary was high." if rank == 1 else "",
+            "REASONS": reason if rank == 1 else "[]",
+            "MODEL_NAME": "mpr-fraud-risk",
+            "MODEL_VERSION": version,
+            "SCORED_AT": "2026-12-15 10:00:00+00:00"
+            if run == "run-new"
+            else "2026-11-01 10:00:00+00:00",
+        }
+
+    scores = [score("run-new", npi, 2023, i + 1, 8, "2") for i, npi in enumerate(order_2023)]
+    scores += [score("run-new", npi, 2022, i + 1, 8, "2") for i, npi in enumerate(order_2022)]
+    scores += [score("run-old", npi, 2022, i + 1, 8, "1") for i, npi in enumerate(order_2022)]
+    scores.append(score("run-failed", "1000000001", 2023, 1, 8, "3"))
+    write("scores", scores)
+
+    def run(run_id: str, status: str, version: str, finished: str, years: str) -> dict[str, str]:
+        return {
+            "SCORE_RUN_ID": run_id,
+            "RUN_KEY": f"dagster-{run_id}",
+            "MODEL_NAME": "mpr-fraud-risk",
+            "MODEL_VERSION": version,
+            "MODEL_RUN_ID": f"mlflow-{version}",
+            "YEARS": years,
+            "ROWS_SCORED": "16",
+            "FINGERPRINT": f"fp-{run_id}",
+            "SCORING_VERSION": "1",
+            "STATUS": status,
+            "STARTED_AT": finished,
+            "FINISHED_AT": finished,
+            "SECONDS": "12.5",
+            "DETAILS": "{}",
+        }
+
+    write(
+        "score_runs",
+        [
+            run("run-old", "complete", "1", "2026-11-01 10:05:00+00:00", "[2022]"),
+            run("run-new", "complete", "2", "2026-12-15 10:05:00+00:00", "[2022, 2023]"),
+            run("run-failed", "failed", "3", "2026-12-16 10:05:00+00:00", "[2023]"),
+        ],
+    )
+
+    def model(version: str, recorded: str) -> dict[str, str]:
+        return {
+            "MODEL_NAME": "mpr-fraud-risk",
+            "MODEL_VERSION": version,
+            "ALIAS": "champion" if version == "2" else "",
+            "MODEL_RUN_ID": f"mlflow-{version}",
+            "TRAIN_YEARS": "[2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021]",
+            "VALID_YEAR": "2022",
+            "TEST_YEAR": "2023",
+            "LABEL_WINDOW": "2",
+            "N_FEATURES": "89",
+            "REPORT": '{"results": {"lightgbm": {"test": {"pr_auc": 0.001}}}}',
+            "RECORDED_AT": recorded,
+        }
+
+    write(
+        "models",
+        [
+            model("1", "2026-11-01 10:00:00+00:00"),
+            model("2", "2026-12-14 10:00:00+00:00"),
+            model("2", "2026-12-15 10:00:00+00:00"),
+        ],
+    )
+
+    def drift(run_id: str, feature: str, value: str, level: str, at: str) -> dict[str, str]:
+        return {
+            "SCORE_RUN_ID": run_id,
+            "RUN_KEY": f"dagster-{run_id}",
+            "REF_YEAR": "2022",
+            "CUR_YEAR": "2023",
+            "FEATURE": feature,
+            "LABEL": feature.replace("_", " "),
+            "PSI": value,
+            "LEVEL": level,
+            "REF_MEAN": "1.0",
+            "CUR_MEAN": "1.1",
+            "REF_MEDIAN": "1.0",
+            "CUR_MEDIAN": "1.05",
+            "REF_MISSING_SHARE": "0.0",
+            "CUR_MISSING_SHARE": "0.0",
+            "COMPUTED_AT": at,
+        }
+
+    write(
+        "feature_drift",
+        [
+            drift("run-old", "pay_per_bene", "0.30", "major", "2026-11-01 10:05:00+00:00"),
+            drift("run-new", "model_score", "0.02", "stable", "2026-12-15 10:05:00+00:00"),
+            drift("run-new", "pay_per_bene", "0.12", "moderate", "2026-12-15 10:05:00+00:00"),
+        ],
+    )
+
+    def fresh(source: str, status: str, at: str) -> dict[str, str]:
+        return {
+            "RUN_KEY": "dagster-run-new",
+            "SOURCE": source,
+            "DESCRIPTION": source,
+            "LATEST_RELEASE": "2026-12-10",
+            "COVERAGE": "fixture",
+            "AGE_DAYS": "5",
+            "STATUS": status,
+            "DETAIL": "",
+            "LAST_DOWNLOADED_AT": at,
+            "LAST_LOADED_AT": at,
+            "CHECKED_AT": at,
+        }
+
+    write(
+        "source_freshness",
+        [
+            fresh("leie", "stale", "2026-11-12 09:30:00+00:00"),
+            fresh("leie", "ok", "2026-12-15 10:06:00+00:00"),
+            fresh("cms_by_provider", "ok", "2026-12-15 10:06:00+00:00"),
+        ],
+    )
+
+    def live(kind: str, excl_id: str, npi: str, in_scored: bool, rank: str) -> dict[str, str]:
+        return {
+            "CHECK_KIND": kind,
+            "LEIE_MONTH": "2025-03",
+            "PUBLISHED_ON": "2025-04-10",
+            "FIRST_DOWNLOADED_AT": "2026-12-14 05:49:00+00:00",
+            "EXCLUSION_ID": excl_id,
+            "NPI": npi,
+            "EXCL_DATE": "2025-03-20",
+            "EXCL_TYPE": "1128a1",
+            "FRAUD_RELATED": "true",
+            "SCORE_RUN_ID": "run-new",
+            "MODEL_VERSION": "2",
+            "SCORES_FINISHED_AT": "2026-12-15 10:05:00+00:00",
+            "DATA_YEAR": "2023" if in_scored else "",
+            "IN_SCORED_POPULATION": "true" if in_scored else "false",
+            "SCORE": "0.45" if in_scored else "",
+            "RANK": rank,
+            "N_SCORED": "8" if in_scored else "",
+            "PERCENTILE": "87.5" if in_scored else "",
+            "TIER": "low" if in_scored else "",
+            "RUN_KEY": "dagster-run-new",
+            "CHECKED_AT": "2026-12-15 10:06:00+00:00",
+        }
+
+    write(
+        "live_check_providers",
+        [
+            live("retrospective", excl_with_npi, "1000000001", True, "2"),
+            live("retrospective", excl_no_npi, "", False, ""),
+            live("prospective", excl_with_npi, "1000000001", True, "2"),
+        ],
+    )
+
+    def dbt_result(run_key: str, name: str, status: str, at: str) -> dict[str, str]:
+        return {
+            "RUN_KEY": run_key,
+            "INVOCATION_ID": f"inv-{run_key}",
+            "UNIQUE_ID": f"test.mpr.{name}",
+            "RESOURCE_TYPE": "test",
+            "NAME": name,
+            "STATUS": status,
+            "FAILURES": "0",
+            "ROWS_AFFECTED": "",
+            "EXECUTION_SECONDS": "0.5",
+            "MESSAGE": "",
+            "COMPLETED_AT": at,
+        }
+
+    write(
+        "dbt_results",
+        [
+            dbt_result(
+                "dagster-run-old", "not_null_provider_year_npi", "pass", "2026-11-01 10:00:00+00:00"
+            ),
+            dbt_result(
+                "dagster-run-new", "not_null_provider_year_npi", "pass", "2026-12-15 10:00:00+00:00"
+            ),
+            dbt_result(
+                "dagster-run-new", "unique_provider_risk_npi", "pass", "2026-12-15 10:04:00+00:00"
+            ),
+        ],
+    )
+
+    def pipeline_run(run_key: str, status: str, started: str) -> dict[str, str]:
+        return {
+            "RUN_KEY": run_key,
+            "JOB": "monthly_job",
+            "ENV": "aws",
+            "STATUS": status,
+            "STARTED_AT": started,
+            "FINISHED_AT": started,
+            "SECONDS": "2400",
+            "IMAGE_TAG": "abc123",
+            "GIT_SHA": "abc123",
+            "CREDITS_ESTIMATED": "0.4",
+            "CREDITS_METERED": "",
+            "FAILED_STEPS": "",
+            "ERROR": "",
+        }
+
+    write(
+        "pipeline_runs",
+        [
+            pipeline_run("dagster-run-old", "success", "2026-11-12 09:00:00+00:00"),
+            pipeline_run("dagster-run-new", "success", "2026-12-15 09:00:00+00:00"),
+        ],
+    )
 
 
 if __name__ == "__main__":

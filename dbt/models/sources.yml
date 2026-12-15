@@ -43,3 +43,57 @@ sources:
         meta:
           dagster:
             asset_key: ["npi_matching"]
+
+  # Written by the Python assets in M5. In CI the same names read small synthetic fixtures.
+  - name: ml
+    database: "{{ target.database }}"
+    schema: ML
+    meta:
+      external_location: "read_csv('fixtures/{name}.csv', header = true, all_varchar = true)"
+    tables:
+      - name: scores
+        description: >
+          One row per (score_run_id, npi, data_year) from the Dagster asset `provider_scores`:
+          score, rank (1 = highest risk), percentile (100 = top), tier, top reasons (JSON).
+          Appended per scoring run, never overwritten.
+        meta:
+          dagster:
+            asset_key: ["provider_scores"]
+      - name: score_runs
+        description: One row per scoring run (complete, failed) with model version and years.
+        meta:
+          dagster:
+            asset_key: ["score_runs"]
+      - name: models
+        description: The registered model behind each scoring run, with its M4-style results report.
+        meta:
+          dagster:
+            asset_key: ["scoring_models"]
+
+  - name: ops
+    database: "{{ target.database }}"
+    schema: OPS
+    meta:
+      external_location: "read_csv('fixtures/{name}.csv', header = true, all_varchar = true)"
+    tables:
+      - name: feature_drift
+        description: PSI per feature, latest scored year vs the year before, per scoring run.
+        meta:
+          dagster:
+            asset_key: ["feature_drift"]
+      - name: source_freshness
+        description: One row per data source per pipeline run (release, coverage, age, status).
+        meta:
+          dagster:
+            asset_key: ["source_freshness"]
+      - name: live_check_providers
+        description: >
+          Live check detail: newly excluded providers per monthly LEIE file and where the model
+          ranked them before (prospective) or with the current scores (retrospective).
+        meta:
+          dagster:
+            asset_key: ["live_check"]
+      - name: dbt_results
+        description: Every dbt node result of every invocation (written by the dbt asset itself).
+      - name: pipeline_runs
+        description: One row per pipeline run, written by `python -m mpr_pipeline.run`.
