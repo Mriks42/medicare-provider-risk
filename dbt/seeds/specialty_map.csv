@@ -1,0 +1,105 @@
+provider_type,specialty,specialty_group
+Addiction Medicine,Addiction Medicine,physician
+Adult Congenital Heart Disease,Adult Congenital Heart Disease,physician
+Advanced Heart Failure and Transplant Cardiology,Advanced Heart Failure and Transplant Cardiology,physician
+All Other Suppliers,All Other Suppliers,supplier
+Allergy/ Immunology,Allergy/Immunology,physician
+Ambulance Service Provider,Ambulance Service Provider,supplier
+Ambulatory Surgical Center,Ambulatory Surgical Center,supplier
+Anesthesiology,Anesthesiology,physician
+Anesthesiology Assistant,Anesthesiology Assistant,practitioner
+Audiologist,Audiologist,practitioner
+Cardiac Surgery,Cardiac Surgery,physician
+Cardiology,Cardiology,physician
+Centralized Flu,Centralized Flu,supplier
+Certified Clinical Nurse Specialist,Certified Clinical Nurse Specialist,practitioner
+Certified Nurse Midwife,Certified Nurse Midwife,practitioner
+Certified Registered Nurse Anesthetist (CRNA),Certified Registered Nurse Anesthetist (CRNA),practitioner
+Chiropractic,Chiropractic,practitioner
+Clinic or Group Practice,Clinic or Group Practice,supplier
+Clinical Cardiac Electrophysiology,Clinical Cardiac Electrophysiology,physician
+Clinical Laboratory,Clinical Laboratory,supplier
+Colorectal Surgery (Proctology),Colorectal Surgery (Proctology),physician
+Critical Care (Intensivists),Critical Care (Intensivists),physician
+Dental Anesthesiology,Dental Anesthesiology,practitioner
+Dentist,Dentist,practitioner
+Dermatology,Dermatology,physician
+Diagnostic Radiology,Diagnostic Radiology,physician
+Emergency Medicine,Emergency Medicine,physician
+Endocrinology,Endocrinology,physician
+Family Practice,Family Practice,physician
+Gastroenterology,Gastroenterology,physician
+General Practice,General Practice,physician
+General Surgery,General Surgery,physician
+Geriatric Medicine,Geriatric Medicine,physician
+Geriatric Psychiatry,Geriatric Psychiatry,physician
+Gynecological Oncology,Gynecological Oncology,physician
+Hand Surgery,Hand Surgery,physician
+Hematology,Hematology,physician
+Hematology-Oncology,Hematology-Oncology,physician
+Hematopoietic Cell Transplantation and Cellular Therapy,Hematopoietic Cell Transplantation and Cellular Therapy,physician
+Home Infusion Therapy Services,Home Infusion Therapy Services,supplier
+Hospice and Palliative Care,Hospice and Palliative Care,physician
+Hospitalist,Hospitalist,physician
+Independent Diagnostic Testing Facility (IDTF),Independent Diagnostic Testing Facility (IDTF),supplier
+Infectious Disease,Infectious Disease,physician
+Intensive Cardiac Rehabilitation,Intensive Cardiac Rehabilitation,supplier
+Internal Medicine,Internal Medicine,physician
+Interventional Cardiology,Interventional Cardiology,physician
+Interventional Pain Management,Interventional Pain Management,physician
+Interventional Radiology,Interventional Radiology,physician
+Licensed Clinical Social Worker,Licensed Clinical Social Worker,practitioner
+Mammography Center,Mammography Center,supplier
+Mass Immunizer Roster Biller,Mass Immunizer Roster Biller,supplier
+Maxillofacial Surgery,Maxillofacial Surgery,physician
+Medical Genetics and Genomics,Medical Genetics and Genomics,physician
+Medical Oncology,Medical Oncology,physician
+Medical Toxicology,Medical Toxicology,physician
+Medicare Diabetes Preventive Program,Medicare Diabetes Preventive Program,supplier
+Micrographic Dermatologic Surgery,Micrographic Dermatologic Surgery,physician
+Nephrology,Nephrology,physician
+Neurology,Neurology,physician
+Neuropsychiatry,Neuropsychiatry,physician
+Neurosurgery,Neurosurgery,physician
+Nuclear Medicine,Nuclear Medicine,physician
+Nurse Practitioner,Nurse Practitioner,practitioner
+Obstetrics & Gynecology,Obstetrics & Gynecology,physician
+Occupational Therapist in Private Practice,Occupational Therapist in Private Practice,practitioner
+Ophthalmology,Ophthalmology,physician
+Opioid Treatment Program,Opioid Treatment Program,supplier
+Optometry,Optometry,practitioner
+Oral Surgery (Dentist only),Oral Surgery (Dentist only),practitioner
+Orthopedic Surgery,Orthopedic Surgery,physician
+Osteopathic Manipulative Medicine,Osteopathic Manipulative Medicine,physician
+Otolaryngology,Otolaryngology,physician
+Pain Management,Pain Management,physician
+Pathology,Pathology,physician
+Pediatric Medicine,Pediatric Medicine,physician
+Peripheral Vascular Disease,Peripheral Vascular Disease,physician
+Pharmacy,Pharmacy,supplier
+Physical Medicine and Rehabilitation,Physical Medicine and Rehabilitation,physician
+Physical Therapist in Private Practice,Physical Therapist in Private Practice,practitioner
+Physician Assistant,Physician Assistant,practitioner
+Plastic and Reconstructive Surgery,Plastic and Reconstructive Surgery,physician
+Podiatry,Podiatry,practitioner
+Portable X-Ray Supplier,Portable X-Ray Supplier,supplier
+Preventive Medicine,Preventive Medicine,physician
+Psychiatry,Psychiatry,physician
+"Psychologist, Clinical","Psychologist, Clinical",practitioner
+Public Health or Welfare Agency,Public Health or Welfare Agency,supplier
+Pulmonary Disease,Pulmonary Disease,physician
+Radiation Oncology,Radiation Oncology,physician
+Radiation Therapy Center,Radiation Therapy Center,supplier
+Registered Dietitian or Nutrition Professional,Registered Dietitian or Nutrition Professional,practitioner
+Rheumatology,Rheumatology,physician
+Sleep Medicine,Sleep Medicine,physician
+Slide Preparation Facility,Slide Preparation Facility,supplier
+Speech Language Pathologist,Speech Language Pathologist,practitioner
+Sports Medicine,Sports Medicine,physician
+Surgical Oncology,Surgical Oncology,physician
+Thoracic Surgery,Thoracic Surgery,physician
+Undefined Physician type,Undefined Physician type,physician
+Undersea and Hyperbaric Medicine,Undersea and Hyperbaric Medicine,physician
+Unknown Supplier/Provider Specialty,Unknown Supplier/Provider Specialty,unknown
+Urology,Urology,physician
+Vascular Surgery,Vascular Surgery,physician

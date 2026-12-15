@@ -1,0 +1,35 @@
+name: mpr
+version: "0.2.0"
+config-version: 2
+profile: mpr
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: target
+clean-targets: ["target", "dbt_packages"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  # Expected CMS "by Provider" rows per data year. 2013 has 956k rows and 2024 has 1.30 M.
+  # CI runs on tiny fixtures, so the range opens up there.
+  provider_year_min_rows: "{{ 900000 if target.type == 'snowflake' else 1 }}"
+  provider_year_max_rows: "{{ 1400000 if target.type == 'snowflake' else 100 }}"
+
+models:
+  mpr:
+    # Schema names are fixed (CLEAN, FEATURES, ...), see macros/generate_schema_name.sql.
+    staging:
+      +schema: CLEAN
+      +materialized: view
+    clean:
+      +schema: CLEAN
+      +materialized: table
+
+seeds:
+  mpr:
+    +schema: CLEAN
+    +quote_columns: false

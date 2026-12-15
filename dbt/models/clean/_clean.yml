@@ -1,0 +1,154 @@
+version: 2
+
+models:
+  - name: provider_year
+    description: >
+      One row per provider (NPI) per CMS data year, from Medicare Physician & Other
+      Practitioners - by Provider. Typed totals, beneficiary profile, standardized specialty,
+      state and urban/rural class. Providers with very few Medicare beneficiaries are suppressed
+      by CMS and never appear.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [npi, data_year]
+      - row_count_per_group_between:
+          arguments:
+            group_by: data_year
+            min_rows: "{{ var('provider_year_min_rows') }}"
+            max_rows: "{{ var('provider_year_max_rows') }}"
+      - expression_is_true:
+          arguments:
+            expression: "total_payment_amount >= 0 and total_beneficiaries >= 0"
+    columns:
+      - name: npi
+        description: National Provider Identifier, 10 digits.
+        data_tests:
+          - not_null
+          - matches_pattern:
+              arguments:
+                pattern: "[0-9]{10}"
+      - name: data_year
+        data_tests: [not_null]
+      - name: entity_code
+        description: I = individual, O = organization.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [I, O]
+      - name: state
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('state_codes')
+                field: code
+      - name: provider_type
+        description: CMS provider type as published.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('specialty_map')
+                field: provider_type
+      - name: specialty
+        description: Standardized specialty (from seeds/specialty_map.csv).
+        data_tests: [not_null]
+      - name: total_beneficiaries
+        data_tests: [not_null]
+      - name: total_services
+        data_tests: [not_null]
+      - name: total_payment_amount
+        data_tests: [not_null]
+
+  - name: leie_exclusions
+    description: >
+      One row per LEIE exclusion action ever seen (current, reinstated, or no longer listed),
+      rebuilt from every archived monthly LEIE file plus the monthly supplements. npi is NULL when
+      LEIE gives none (LEIE writes 0000000000); see leie_exclusion_npi for matched NPIs.
+    data_tests:
+      - expression_is_true:
+          arguments:
+            expression: "is_individual = (last_name is not null)"
+    columns:
+      - name: exclusion_id
+        description: md5 of name, business name, birth date, exclusion type and exclusion date.
+        data_tests: [unique, not_null]
+      - name: excl_type
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('exclusion_types')
+                field: excl_type
+      - name: excl_date
+        data_tests: [not_null]
+      - name: fraud_related
+        data_tests: [not_null]
+      - name: npi
+        data_tests:
+          - matches_pattern:
+              arguments:
+                pattern: "[0-9]{10}"
+      - name: state
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('state_codes')
+                field: code
+      - name: listing_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [current, reinstated, no_longer_listed]
+
+  - name: leie_exclusion_npi
+    description: >
+      One row per LEIE exclusion with the attributed NPI: LEIE's own NPI when present, otherwise
+      the NPI Registry match from the npi_matching asset with its confidence. label_eligible is
+      true only for LEIE NPIs and high-confidence matches.
+    data_tests:
+      - expression_is_true:
+          arguments:
+            expression: "not label_eligible or npi is not null"
+      - expression_is_true:
+          arguments:
+            expression: "not label_eligible or match_confidence in ('leie', 'high')"
+    columns:
+      - name: exclusion_id
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('leie_exclusions')
+                field: exclusion_id
+      - name: npi
+        data_tests:
+          - matches_pattern:
+              arguments:
+                pattern: "[0-9]{10}"
+      - name: match_confidence
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [leie, high, medium, low, none, not_searched]
+      - name: label_eligible
+        data_tests: [not_null]
+
+  - name: leie_reinstatements
+    description: >
+      Reinstatements from the LEIE monthly supplements (only the ~23 months OIG still hosts),
+      one row per reinstated exclusion.
+    columns:
+      - name: exclusion_id
+        data_tests: [unique, not_null]
+      - name: reinstatement_date
+        data_tests: [not_null]
+      - name: excl_type
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('exclusion_types')
+                field: excl_type

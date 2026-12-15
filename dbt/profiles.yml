@@ -1,0 +1,25 @@
+# dbt profiles. Secrets come from environment variables, never from this file.
+#   snowflake: the pipeline service user with key-pair auth (PIPELINE_ROLE, never ACCOUNTADMIN).
+#              `make dbt-build` loads .env and passes an absolute key path.
+#   ci:        dbt-duckdb on the synthetic fixtures in dbt/fixtures (no Snowflake, AWS or downloads).
+mpr:
+  target: snowflake
+  outputs:
+    snowflake:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_PIPELINE_USER', 'MPR_PIPELINE_SVC') }}"
+      role: "{{ env_var('SNOWFLAKE_PIPELINE_ROLE', 'PIPELINE_ROLE') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_PIPELINE_WAREHOUSE', 'MPR_PIPELINE_WH') }}"
+      private_key_path: "{{ env_var('DBT_SNOWFLAKE_PRIVATE_KEY_PATH') }}"
+      private_key_passphrase: "{{ env_var('SNOWFLAKE_PIPELINE_PRIVATE_KEY_PASSPHRASE', '') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'MPR') }}"
+      schema: CLEAN
+      threads: 4
+      query_tag: "mpr:dbt"
+      client_session_keep_alive: false
+    ci:
+      type: duckdb
+      path: "{{ env_var('DBT_DUCKDB_PATH', 'target/ci.duckdb') }}"
+      schema: CLEAN
+      threads: 1

@@ -1,0 +1,64 @@
+{#
+  Portable SQL helpers. Models use plain ANSI-ish SQL that Snowflake and DuckDB both accept
+  (try_cast, qualify, md5, ||). Anything adapter-specific lives here, dispatched per adapter.
+#}
+
+{# A YYYYMMDD string to a DATE. '00000000', '0' and '' (LEIE's "no date") become NULL. #}
+{% macro parse_yyyymmdd(expr) -%}
+    {{ return(adapter.dispatch('parse_yyyymmdd', 'mpr')(expr)) }}
+{%- endmacro %}
+
+{% macro snowflake__parse_yyyymmdd(expr) -%}
+    try_to_date(nullif(nullif(trim({{ expr }}), ''), '00000000'), 'YYYYMMDD')
+{%- endmacro %}
+
+{% macro default__parse_yyyymmdd(expr) -%}
+    try_strptime(nullif(nullif(trim({{ expr }}), ''), '00000000'), '%Y%m%d')::date
+{%- endmacro %}
+
+
+{# True when the whole string matches the regular expression. #}
+{% macro regex_full_match(expr, pattern) -%}
+    {{ return(adapter.dispatch('regex_full_match', 'mpr')(expr, pattern)) }}
+{%- endmacro %}
+
+{% macro snowflake__regex_full_match(expr, pattern) -%}
+    regexp_like({{ expr }}, '{{ pattern }}')
+{%- endmacro %}
+
+{% macro default__regex_full_match(expr, pattern) -%}
+    regexp_full_match({{ expr }}, '{{ pattern }}')
+{%- endmacro %}
+
+
+{# Replace every match of a regular expression. #}
+{% macro regex_replace_all(expr, pattern, replacement) -%}
+    {{ return(adapter.dispatch('regex_replace_all', 'mpr')(expr, pattern, replacement)) }}
+{%- endmacro %}
+
+{% macro snowflake__regex_replace_all(expr, pattern, replacement) -%}
+    regexp_replace({{ expr }}, '{{ pattern }}', '{{ replacement }}')
+{%- endmacro %}
+
+{% macro default__regex_replace_all(expr, pattern, replacement) -%}
+    regexp_replace({{ expr }}, '{{ pattern }}', '{{ replacement }}', 'g')
+{%- endmacro %}
+
+
+{# Trimmed, upper-case text; empty strings become NULL. #}
+{% macro clean_text(expr) -%}
+    nullif(upper(trim({{ expr }})), '')
+{%- endmacro %}
+
+
+{#
+  Stable hex key from a list of already-cleaned expressions: md5 of the values joined by '|',
+  NULL written as ''. The Python side never recomputes it; it reads the key from the table.
+#}
+{% macro hash_key(exprs) -%}
+    md5(
+    {%- for e in exprs %}
+        coalesce(cast({{ e }} as varchar), ''){% if not loop.last %} || '|' ||{% endif %}
+    {%- endfor %}
+    )
+{%- endmacro %}

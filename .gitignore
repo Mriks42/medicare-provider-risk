@@ -11,6 +11,7 @@ mlartifacts/
 *.duckdb.wal
 # Small, synthetic fixtures for tests and CI are the exception
 !dbt/seeds/**/*.csv
+!dbt/fixtures/**/*.csv
 !tests/fixtures/**/*.csv
 
 # ---------------------------------------------------------------

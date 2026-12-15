@@ -8,6 +8,10 @@ dependencies = [
     "dagster",
     "dagster-snowflake",
     "pyarrow>=18",
+    "dagster-dbt>=0.29.33",
+    "dbt-core>=1.12.8",
+    "dbt-snowflake>=1.12.6",
+    "dbt-duckdb>=1.12.0",
 ]
 
 [tool.uv.sources]

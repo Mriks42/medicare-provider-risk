@@ -1,0 +1,278 @@
+"""Write the synthetic CSV fixtures that the dbt `ci` target (dbt-duckdb) reads as RAW sources.
+
+Every person and business here is made up. Run from the repo root after changing the cases:
+    uv run python dbt/fixtures/generate_fixtures.py
+
+The cases cover what the clean layer must handle: a re-released CMS year (keep the latest),
+LEIE's 0000000000 NPI, a duplicated LEIE listing, a reinstatement that is no longer in the full
+file, '0' and '00000000' as "no date", and NPI match results of each confidence level.
+"""
+
+import csv
+import hashlib
+from pathlib import Path
+
+HERE = Path(__file__).parent
+
+CMS_SOURCE_COLUMNS = """Rndrng_NPI Rndrng_Prvdr_Last_Org_Name Rndrng_Prvdr_First_Name Rndrng_Prvdr_MI
+Rndrng_Prvdr_Crdntls Rndrng_Prvdr_Ent_Cd Rndrng_Prvdr_St1 Rndrng_Prvdr_St2 Rndrng_Prvdr_City
+Rndrng_Prvdr_State_Abrvtn Rndrng_Prvdr_State_FIPS Rndrng_Prvdr_Zip5 Rndrng_Prvdr_RUCA
+Rndrng_Prvdr_RUCA_Desc Rndrng_Prvdr_Cntry Rndrng_Prvdr_Type Rndrng_Prvdr_Mdcr_Prtcptg_Ind
+Tot_HCPCS_Cds Tot_Benes Tot_Srvcs Tot_Sbmtd_Chrg Tot_Mdcr_Alowd_Amt Tot_Mdcr_Pymt_Amt
+Tot_Mdcr_Stdzd_Amt Drug_Sprsn_Ind Drug_Tot_HCPCS_Cds Drug_Tot_Benes Drug_Tot_Srvcs
+Drug_Sbmtd_Chrg Drug_Mdcr_Alowd_Amt Drug_Mdcr_Pymt_Amt Drug_Mdcr_Stdzd_Amt Med_Sprsn_Ind
+Med_Tot_HCPCS_Cds Med_Tot_Benes Med_Tot_Srvcs Med_Sbmtd_Chrg Med_Mdcr_Alowd_Amt
+Med_Mdcr_Pymt_Amt Med_Mdcr_Stdzd_Amt Bene_Avg_Age Bene_Age_LT_65_Cnt Bene_Age_65_74_Cnt
+Bene_Age_75_84_Cnt Bene_Age_GT_84_Cnt Bene_Feml_Cnt Bene_Male_Cnt Bene_Race_Wht_Cnt
+Bene_Race_Black_Cnt Bene_Race_API_Cnt Bene_Race_Hspnc_Cnt Bene_Race_NatInd_Cnt
+Bene_Race_Othr_Cnt Bene_Dual_Cnt Bene_Ndual_Cnt Bene_CC_BH_ADHD_OthCD_V1_Pct
+Bene_CC_BH_Alcohol_Drug_V1_Pct Bene_CC_BH_Tobacco_V1_Pct Bene_CC_BH_Alz_NonAlzdem_V2_Pct
+Bene_CC_BH_Anxiety_V1_Pct Bene_CC_BH_Bipolar_V1_Pct Bene_CC_BH_Mood_V2_Pct
+Bene_CC_BH_Depress_V1_Pct Bene_CC_BH_PD_V1_Pct Bene_CC_BH_PTSD_V1_Pct
+Bene_CC_BH_Schizo_OthPsy_V1_Pct Bene_CC_PH_Asthma_V2_Pct Bene_CC_PH_Afib_V2_Pct
+Bene_CC_PH_Cancer6_V2_Pct Bene_CC_PH_CKD_V2_Pct Bene_CC_PH_COPD_V2_Pct
+Bene_CC_PH_Diabetes_V2_Pct Bene_CC_PH_HF_NonIHD_V2_Pct Bene_CC_PH_Hyperlipidemia_V2_Pct
+Bene_CC_PH_Hypertension_V2_Pct Bene_CC_PH_IschemicHeart_V2_Pct Bene_CC_PH_Osteoporosis_V2_Pct
+Bene_CC_PH_Parkinson_V2_Pct Bene_CC_PH_Arthritis_V2_Pct Bene_CC_PH_Stroke_TIA_V2_Pct
+Bene_Avg_Risk_Scre""".split()
+
+LEIE_COLUMNS = (
+    "LASTNAME FIRSTNAME MIDNAME BUSNAME GENERAL SPECIALTY UPIN NPI DOB ADDRESS CITY STATE ZIP "
+    "EXCLTYPE EXCLDATE REINDATE WAIVERDATE WVRSTATE"
+).split()
+
+
+def raw_name(column: str) -> str:
+    return column.upper()
+
+
+def cms_row(npi: str, year: int, release: str, **overrides: str) -> dict[str, str]:
+    row = {raw_name(c): "" for c in CMS_SOURCE_COLUMNS}
+    row.update(
+        {
+            "RNDRNG_NPI": npi,
+            "RNDRNG_PRVDR_LAST_ORG_NAME": "Example",
+            "RNDRNG_PRVDR_FIRST_NAME": "Pat",
+            "RNDRNG_PRVDR_ENT_CD": "I",
+            "RNDRNG_PRVDR_CITY": "Springfield",
+            "RNDRNG_PRVDR_STATE_ABRVTN": "IL",
+            "RNDRNG_PRVDR_ZIP5": "62701",
+            "RNDRNG_PRVDR_RUCA": "1",
+            "RNDRNG_PRVDR_CNTRY": "US",
+            "RNDRNG_PRVDR_TYPE": "Internal Medicine",
+            "RNDRNG_PRVDR_MDCR_PRTCPTG_IND": "Y",
+            "TOT_HCPCS_CDS": "25",
+            "TOT_BENES": "180",
+            "TOT_SRVCS": "950.5",
+            "TOT_SBMTD_CHRG": "250000.12",
+            "TOT_MDCR_ALOWD_AMT": "90000.5",
+            "TOT_MDCR_PYMT_AMT": "70000.25",
+            "TOT_MDCR_STDZD_AMT": "68000",
+            "BENE_AVG_AGE": "73",
+            "BENE_AVG_RISK_SCRE": "1.21",
+        }
+    )
+    row.update({k.upper(): v for k, v in overrides.items()})
+    row.update(
+        {
+            "DATA_YEAR": str(year),
+            "_RELEASE": release,
+            "_SOURCE_URL": "https://data.cms.gov/example.csv",
+            "_FILE": f"cms_by_provider/year={year}/release={release}/data.parquet",
+            "_LOADED_AT": "2026-12-14 00:00:00",
+            "_RUN_ID": "fixture",
+        }
+    )
+    return row
+
+
+def leie_row(**values: str) -> dict[str, str]:
+    row = dict.fromkeys(LEIE_COLUMNS, "")
+    row.update({"NPI": "0000000000", "REINDATE": "00000000", "WAIVERDATE": "00000000"})
+    row.update(values)
+    return row
+
+
+def exclusion_id(row: dict[str, str]) -> str:
+    """Same as macros/leie.sql: md5 of cleaned name parts, DOB, type and date joined by '|'."""
+    parts = [
+        row["LASTNAME"].strip().upper(),
+        row["FIRSTNAME"].strip().upper(),
+        row["MIDNAME"].strip().upper(),
+        row["BUSNAME"].strip().upper(),
+        row["DOB"].strip(),
+        row["EXCLTYPE"].strip(),
+        row["EXCLDATE"].strip(),
+    ]
+    return hashlib.md5("|".join(parts).encode()).hexdigest()
+
+
+def write(name: str, rows: list[dict[str, str]]) -> None:
+    path = HERE / f"{name}.csv"
+    with path.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]), quoting=csv.QUOTE_ALL)
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"wrote {path} ({len(rows)} rows)")
+
+
+def main() -> None:
+    cms = [
+        cms_row("1000000001", 2021, "2025-03-26"),
+        cms_row("1000000001", 2022, "2025-03-26"),
+        # 2023 re-released: the older release must be dropped
+        cms_row("1000000001", 2023, "2025-03-26", TOT_MDCR_PYMT_AMT="1"),
+        cms_row("1000000001", 2023, "2025-09-09"),
+        cms_row(
+            "1000000002",
+            2022,
+            "2025-03-26",
+            RNDRNG_PRVDR_LAST_ORG_NAME="Example Ambulance LLC",
+            RNDRNG_PRVDR_FIRST_NAME="",
+            RNDRNG_PRVDR_ENT_CD="O",
+            RNDRNG_PRVDR_TYPE="Ambulance Service Provider",
+            RNDRNG_PRVDR_STATE_ABRVTN="PR",
+            RNDRNG_PRVDR_RUCA="10",
+        ),
+        cms_row(
+            "1000000003",
+            2023,
+            "2025-09-09",
+            RNDRNG_PRVDR_TYPE="Allergy/ Immunology",
+            BENE_AGE_LT_65_CNT="",
+            DRUG_SPRSN_IND="*",
+            MED_SPRSN_IND="#",
+        ),
+    ]
+    write("cms_by_provider", cms)
+
+    snapshot_meta = {
+        "_RELEASE": "2026-12-10",
+        "_LABEL": "11-2026",
+        "_COVERS_THROUGH": "2026-11-30",
+        "_SOURCE_URL": "https://oig.hhs.gov/exclusions/downloadables/UPDATED.csv",
+        "_FILE": "leie/release=2026-12-10/UPDATED.parquet",
+        "_LOADED_AT": "2026-12-14 00:00:00",
+        "_RUN_ID": "fixture",
+    }
+    fraud_no_npi = leie_row(
+        LASTNAME="SAMPLE",
+        FIRSTNAME="ALEX",
+        MIDNAME="J",
+        GENERAL="PHYSICIAN (MD, DO)",
+        SPECIALTY="INTERNAL MEDICINE",
+        DOB="19700101",
+        CITY="SPRINGFIELD",
+        STATE="IL",
+        EXCLTYPE="1128a1",
+        EXCLDATE="20230420",
+    )
+    fraud_with_npi = leie_row(
+        LASTNAME="EXAMPLE",
+        FIRSTNAME="PAT",
+        GENERAL="PHYSICIAN (MD, DO)",
+        SPECIALTY="INTERNAL MEDICINE",
+        NPI="1000000001",
+        DOB="19650505",
+        CITY="SPRINGFIELD",
+        STATE="IL",
+        EXCLTYPE="1128b7",
+        EXCLDATE="20240820",
+    )
+    license_action = leie_row(
+        LASTNAME="DOE",
+        FIRSTNAME="JAMIE",
+        GENERAL="NURSING PROFESSION",
+        SPECIALTY="NURSE/NURSES AIDE",
+        DOB="19800925",
+        STATE="MA",
+        EXCLTYPE="1128b4",
+        EXCLDATE="20260820",
+    )
+    duplicate_a = leie_row(
+        LASTNAME="TWICE",
+        FIRSTNAME="ROBIN",
+        GENERAL="BUS OWNER/EXEC",
+        SPECIALTY="PHARMACY",
+        DOB="19690823",
+        ADDRESS="P O BOX 1",
+        STATE="FL",
+        EXCLTYPE="1128a1",
+        EXCLDATE="20221020",
+    )
+    duplicate_b = {**duplicate_a, "ADDRESS": "PO BOX 1"}
+    entity = leie_row(
+        BUSNAME="EXAMPLE MEDICAL SUPPLY INC",
+        GENERAL="DME COMPANY",
+        SPECIALTY="DME - GENERAL",
+        STATE="TX",
+        EXCLTYPE="1128b7",
+        EXCLDATE="20230118",
+    )
+    snapshot = [
+        {**r, **snapshot_meta}
+        for r in (fraud_no_npi, fraud_with_npi, license_action, duplicate_a, duplicate_b, entity)
+    ]
+    write("leie_snapshots", snapshot)
+
+    reinstated = leie_row(
+        LASTNAME="FORMER",
+        FIRSTNAME="CASEY",
+        GENERAL="IND- LIC HC SERV PRO",
+        SPECIALTY="PHARMACIST",
+        DOB="19750301",
+        STATE="OH",
+        EXCLTYPE="1128a3",
+        EXCLDATE="20220620",
+    )
+
+    def supplement(row: dict[str, str], month: str, kind: str, release: str) -> dict[str, str]:
+        return {
+            **row,
+            "_MONTH": month,
+            "_KIND": kind,
+            "_RELEASE": release,
+            "_SOURCE_URL": f"https://oig.hhs.gov/exclusions/downloadables/{month[:4]}/x.csv",
+            "_FILE": f"leie_supplements/month={month}/release={release}/{kind}.parquet",
+            "_LOADED_AT": "2026-12-14 00:00:00",
+            "_RUN_ID": "fixture",
+        }
+
+    supplements = [
+        # New exclusion listed in a supplement, still in the full file. Uses '0' as "no date".
+        supplement(
+            {**fraud_no_npi, "REINDATE": "0", "WAIVERDATE": "0"}, "2025-03", "excl", "2025-04-10"
+        ),
+        # Reinstated in 2025-06: gone from the full file, only the supplement remembers it.
+        supplement({**reinstated, "REINDATE": "20250610"}, "2025-06", "rein", "2025-07-10"),
+    ]
+    write("leie_supplements", supplements)
+
+    def result(
+        row: dict[str, str], npi: str, confidence: str, strategy: str, reason: str
+    ) -> dict[str, str]:
+        return {
+            "EXCLUSION_ID": exclusion_id(row),
+            "MATCHED_NPI": npi,
+            "CONFIDENCE": confidence,
+            "STRATEGY": strategy,
+            "CANDIDATES_RETURNED": "1" if npi else "0",
+            "NAME_MATCHES": "1" if npi else "0",
+            "REASON": reason,
+            "MATCHER_VERSION": "fixture",
+            "MATCHED_AT": "2026-12-15 00:00:00",
+            "RUN_ID": "fixture",
+        }
+
+    write(
+        "leie_npi_match_results",
+        [
+            result(fraud_no_npi, "1000000004", "high", "name_state", "unique name+state, city"),
+            result(reinstated, "1000000005", "medium", "name_state", "unique, no corroboration"),
+            result(duplicate_a, "", "none", "name_state", "no candidates"),
+        ],
+    )
+
+
+if __name__ == "__main__":
+    main()

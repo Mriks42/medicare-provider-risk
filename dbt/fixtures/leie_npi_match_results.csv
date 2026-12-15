@@ -1,0 +1,4 @@
+"EXCLUSION_ID","MATCHED_NPI","CONFIDENCE","STRATEGY","CANDIDATES_RETURNED","NAME_MATCHES","REASON","MATCHER_VERSION","MATCHED_AT","RUN_ID"
+"fb1c0b746dee527825c86f880db519f8","1000000004","high","name_state","1","1","unique name+state, city","fixture","2026-12-15 00:00:00","fixture"
+"b47427f0ef84a863091d311f36179d05","1000000005","medium","name_state","1","1","unique, no corroboration","fixture","2026-12-15 00:00:00","fixture"
+"347160513d4f30ebb901e7e6725600c9","","none","name_state","0","0","no candidates","fixture","2026-12-15 00:00:00","fixture"

@@ -1,0 +1,26 @@
+excl_type,authority,description,fraud_related,rationale,description_source
+1128a1,1128(a)(1),Conviction of program-related crimes (mandatory; minimum 5 years),true,Criminal conviction for a crime related to Medicare or Medicaid delivery: the core fraud signal,OIG authorities page
+1128a2,1128(a)(2),Conviction relating to patient abuse or neglect (mandatory; minimum 5 years),false,"Patient abuse or neglect, not billing fraud; a different behavior that billing data would not show",OIG authorities page
+1128a3,1128(a)(3),Felony conviction relating to health care fraud (mandatory; minimum 5 years),true,Health care fraud by definition,OIG authorities page
+1128a4,1128(a)(4),Felony conviction relating to controlled substance (mandatory; minimum 5 years),false,"Drug offense (often diversion), not billing fraud",OIG authorities page
+1128b1,1128(b)(1),Misdemeanor conviction relating to health care fraud; conviction relating to fraud in non-health care programs (baseline 3 years),true,Fraud conviction,OIG authorities page
+1128b2,1128(b)(2),Conviction relating to obstruction of an investigation or audit (baseline 3 years),true,Borderline: usually obstruction of a fraud investigation or audit,OIG authorities page
+1128b3,1128(b)(3),Misdemeanor conviction relating to controlled substance (baseline 3 years),false,Drug offense,OIG authorities page
+1128b4,1128(b)(4),"License revocation, suspension, or surrender (period set by the state licensing authority)",false,"Largest class. The cause of the license action is not recorded, and most are not fraud, so these stay out of the label",OIG authorities page
+1128b5,1128(b)(5),Exclusion or suspension under a federal or state health care program,false,Borderline: derivative of another program's action whose cause is not recorded,OIG authorities page
+1128b6,1128(b)(6),"Claims for excessive charges, unnecessary services or services that fail professionally recognized standards; HMO failure to furnish medically necessary services (minimum 1 year)",true,Billing abuse: excessive charges and unnecessary services are visible in billing data,OIG authorities page
+1128b7,1128(b)(7),"Fraud, kickbacks, and other prohibited activities (no minimum)",true,Fraud and kickbacks by definition,OIG authorities page
+1128b8,1128(b)(8),Entities controlled by a sanctioned individual,false,Derivative ownership action against an entity,OIG authorities page
+1128b9,1128(b)(9),Failure to disclose required information,false,Administrative,OIG authorities page
+1128b10,1128(b)(10),Failure to supply requested information on subcontractors and suppliers,false,Administrative,OIG authorities page
+1128b11,1128(b)(11),Failure to supply payment information,false,Administrative,OIG authorities page
+1128b12,1128(b)(12),Failure to grant immediate access,false,Administrative,OIG authorities page
+1128b13,1128(b)(13),Failure to take corrective action,false,Administrative,OIG authorities page
+1128b14,1128(b)(14),Default on health education loan or scholarship obligations,false,Student-loan default,OIG authorities page
+1128b15,1128(b)(15),Individuals controlling a sanctioned entity,false,Derivative ownership action against an individual,OIG authorities page
+1128b16,1128(b)(16),Making false statements or misrepresentations of material fact (no minimum),true,Misrepresentation to the program,OIG authorities page
+1128Aa,1128A(a),Civil monetary penalty under the Civil Monetary Penalties Law (section 1128A(a)),true,"1128A(a) penalizes false or fraudulent claims and related conduct; the exclusion accompanies a CMP",Inferred from the statute; the code is not defined on the OIG authorities page or record layout
+BRCH CIA,CIA breach,Breach of a Corporate Integrity Agreement,true,CIAs are imposed as part of fraud settlements,Inferred; the code is not defined on the OIG authorities page or record layout
+BRCH SA,Settlement breach,Breach of a settlement agreement,true,Settlement agreements with OIG follow fraud allegations,Inferred; the code is not defined on the OIG authorities page or record layout
+1156,1156,Failure to provide medically necessary services meeting professionally recognized standards of care (QIO findings; minimum 1 year),false,Quality of care,OIG authorities page
+1160,1160 (legacy),Legacy peer-review (PSRO-era) sanction that preceded section 1156,false,Unclear legacy code; quality of care rather than fraud,Inferred; the code is not defined on the OIG authorities page or record layout

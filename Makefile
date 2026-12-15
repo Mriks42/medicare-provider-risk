@@ -23,8 +23,14 @@ DAGSTER_HOME := $(CURDIR)/.dagster_home
 export DAGSTER_HOME
 DAGSTER_MODULE := mpr_pipeline.definitions
 
+# dbt reads credentials from environment variables: load .env, and give it an absolute key path
+# because dbt runs from dbt/.
+DBT_ENV := set -a && . ./.env && set +a && \
+	export DBT_SNOWFLAKE_PRIVATE_KEY_PATH="$(CURDIR)/$${SNOWFLAKE_PIPELINE_PRIVATE_KEY_PATH\#./}" &&
+DBT := cd dbt && uv run dbt
+
 .DEFAULT_GOAL := help
-.PHONY: help setup test lint dagster-dev ingest-dev tf-outputs tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down
+.PHONY: help setup test lint dagster-dev ingest-dev clean-dev dbt-ci dbt-parse dbt-build dbt-fixtures tf-outputs tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -47,9 +53,28 @@ dagster-dev: ## Open the Dagster UI at http://localhost:3000
 	@mkdir -p $(DAGSTER_HOME)
 	uv run dagster dev -m $(DAGSTER_MODULE)
 
-ingest-dev: ## Ingest the dev-scope CMS years and LEIE into S3 and Snowflake RAW
+ingest-dev: dbt-parse ## Ingest the dev-scope CMS years and LEIE into S3 and Snowflake RAW
 	@mkdir -p $(DAGSTER_HOME)
 	uv run dagster job execute -m $(DAGSTER_MODULE) -j ingest_job
+
+clean-dev: dbt-parse ## dbt clean layer + LEIE->NPI matching on Snowflake (slow first run: NPI Registry API)
+	@mkdir -p $(DAGSTER_HOME)
+	uv run dagster job execute -m $(DAGSTER_MODULE) -j clean_job
+
+# ---------------------------------------------------------------------
+# dbt
+# ---------------------------------------------------------------------
+dbt-ci: ## dbt build on the synthetic fixtures with dbt-duckdb (no Snowflake, AWS or downloads)
+	$(DBT) build --target ci --profiles-dir .
+
+dbt-parse: ## Write dbt/target/manifest.json (Dagster reads it to build the dbt assets)
+	@$(DBT_ENV) $(DBT) parse --target snowflake --profiles-dir . --quiet
+
+dbt-build: ## dbt build on Snowflake (ARGS="--select provider_year" to narrow it)
+	$(DBT_ENV) $(DBT) build --target snowflake --profiles-dir . $(ARGS)
+
+dbt-fixtures: ## Regenerate the synthetic CSV fixtures in dbt/fixtures
+	uv run python dbt/fixtures/generate_fixtures.py
 
 # ---------------------------------------------------------------------
 # Terraform

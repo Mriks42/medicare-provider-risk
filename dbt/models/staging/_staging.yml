@@ -1,0 +1,29 @@
+version: 2
+
+models:
+  - name: stg_cms__by_provider
+    description: CMS "by Provider" typed and renamed; latest release per (npi, data_year).
+    columns:
+      - name: npi
+        data_tests: [not_null]
+      - name: data_year
+        data_tests: [not_null]
+
+  - name: stg_leie__snapshots
+    description: Every archived LEIE full-file release, cleaned (dates parsed, NPI 0000000000 -> NULL).
+    columns:
+      - name: exclusion_id
+        data_tests: [not_null]
+      - name: release
+        data_tests: [not_null]
+
+  - name: stg_leie__supplements
+    description: LEIE monthly supplements, cleaned; latest release of each month's file.
+    columns:
+      - name: exclusion_id
+        data_tests: [not_null]
+      - name: kind
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [excl, rein]

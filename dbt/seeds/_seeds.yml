@@ -1,0 +1,43 @@
+version: 2
+
+seeds:
+  - name: exclusion_types
+    description: >
+      Every LEIE EXCLTYPE code with its authority and whether it counts as fraud-related.
+      Labels use only fraud_related = true. Proposed in PLAN.md section 5 and confirmed by the
+      owner at the M2 checkpoint. Descriptions are from the OIG exclusion authorities page
+      (https://oig.hhs.gov/exclusions/authorities.asp) unless description_source says inferred.
+    config:
+      column_types:
+        excl_type: varchar
+        fraud_related: boolean
+    columns:
+      - name: excl_type
+        data_tests: [unique, not_null]
+      - name: fraud_related
+        data_tests: [not_null]
+
+  - name: state_codes
+    description: USPS state and territory codes, plus the military (AA, AE, AP), unknown (XX) and foreign (ZZ) codes CMS uses.
+    columns:
+      - name: code
+        data_tests: [unique, not_null]
+      - name: kind
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [state, territory, military, unknown, foreign]
+
+  - name: specialty_map
+    description: >
+      CMS provider type (Rndrng_Prvdr_Type) to a standardized specialty and a coarse group
+      (physician, practitioner, supplier, unknown). Older years use some different spellings; add
+      them here when they appear (the relationships test on provider_year flags them).
+    columns:
+      - name: provider_type
+        data_tests: [unique, not_null]
+      - name: specialty_group
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [physician, practitioner, supplier, unknown]

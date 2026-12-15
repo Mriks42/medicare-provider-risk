@@ -1,0 +1,45 @@
+version: 2
+
+# On Snowflake these are the RAW tables loaded by the ingest assets. On the `ci` target
+# (dbt-duckdb) the same names read the synthetic CSV fixtures in dbt/fixtures instead, with every
+# column as VARCHAR, just like RAW. The `dagster` meta ties each source to the asset that writes it.
+
+sources:
+  - name: raw
+    database: "{{ target.database }}"
+    schema: RAW
+    meta:
+      external_location: "read_csv('fixtures/{name}.csv', header = true, all_varchar = true)"
+    tables:
+      - name: cms_by_provider
+        description: >
+          CMS Medicare Physician & Other Practitioners - by Provider, one row per NPI per data
+          year and release. Every source column is VARCHAR; DATA_YEAR and lineage columns are added
+          by the loader.
+        meta:
+          dagster:
+            asset_key: ["cms_by_provider_raw_table"]
+      - name: leie_snapshots
+        description: One full copy of the OIG LEIE (UPDATED.csv) per monthly release.
+        meta:
+          dagster:
+            asset_key: ["leie_raw_tables"]
+      - name: leie_supplements
+        description: OIG LEIE monthly supplements, new exclusions (_KIND = excl) and reinstatements (rein).
+        meta:
+          dagster:
+            asset_key: ["leie_raw_tables"]
+
+  - name: matching
+    database: "{{ target.database }}"
+    schema: CLEAN
+    meta:
+      external_location: "read_csv('fixtures/{name}.csv', header = true, all_varchar = true)"
+    tables:
+      - name: leie_npi_match_results
+        description: >
+          Written by the Dagster asset `npi_matching` (Python): one row per LEIE exclusion that was
+          sent to the NPI Registry, with the chosen NPI, a confidence level and the evidence.
+        meta:
+          dagster:
+            asset_key: ["npi_matching"]
