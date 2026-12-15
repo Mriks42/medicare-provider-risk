@@ -12,10 +12,13 @@ dependencies = [
     "dbt-core>=1.12.8",
     "dbt-snowflake>=1.12.6",
     "dbt-duckdb>=1.12.0",
+    "psycopg[binary]>=3.2",
+    "mpr-ml",
 ]
 
 [tool.uv.sources]
 mpr-common = { workspace = true }
+mpr-ml = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

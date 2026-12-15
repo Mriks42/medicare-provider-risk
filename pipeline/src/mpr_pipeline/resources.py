@@ -64,14 +64,19 @@ def export_dbt_env(settings: Settings) -> None:
         os.environ.setdefault(name, value)
 
 
-def snowflake_resource(settings: Settings) -> SnowflakeResource:
+def snowflake_resource(settings: Settings, role: str | None = None) -> SnowflakeResource:
     """Pipeline service user with key-pair auth. Never ACCOUNTADMIN."""
     return SnowflakeResource(
         account=settings.snowflake_account,
         user=settings.snowflake_pipeline_user,
         private_key_path=settings.snowflake_pipeline_private_key_path,
         private_key_password=settings.snowflake_pipeline_private_key_passphrase or None,
-        role=settings.snowflake_pipeline_role,
+        role=role or settings.snowflake_pipeline_role,
         warehouse=settings.snowflake_pipeline_warehouse,
         database=settings.snowflake_database,
     )
+
+
+def snowflake_export_resource(settings: Settings) -> SnowflakeResource:
+    """Same service user, read-only role APP_EXPORT: SELECT on MPR.SERVING and nothing else."""
+    return snowflake_resource(settings, role=settings.snowflake_export_role)

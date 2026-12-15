@@ -53,7 +53,7 @@ def create_table_sql(table: str, columns: Mapping[str, str], *, replace: bool = 
 
 def copy_sql(table: str, columns: Mapping[str, str], folder: str, filename: str) -> str:
     target = ", ".join(c.upper() for c in columns)
-    select = ", ".join(f'$1:"{c}"::{typ}' for c, typ in columns.items())
+    select = ", ".join(_select_expr(c, typ) for c, typ in columns.items())
     return (
         f"COPY INTO {table} ({target}) FROM (SELECT {select} FROM {folder}) "
         f"FILES = ({sql_literal(filename)}) FILE_FORMAT = (FORMAT_NAME = '{PARQUET_FORMAT}') "
@@ -88,6 +88,59 @@ def write_rows(
         cur.execute(f"REMOVE '{folder}{filename}'")
     if loaded != len(rows):
         raise RuntimeError(f"{table}: loaded {loaded} rows, expected {len(rows)}")
+    return loaded
+
+
+def _select_expr(column: str, typ: str) -> str:
+    if typ.upper() in ("VARIANT", "OBJECT", "ARRAY"):
+        return f'PARSE_JSON($1:"{column}"::VARCHAR)'
+    return f'$1:"{column}"::{typ}'
+
+
+def write_arrow(
+    cur: Any,
+    table: str,
+    columns: Mapping[str, str],
+    data: pa.Table,
+    *,
+    chunk_rows: int = 500_000,
+) -> int:
+    """Append a typed Arrow table (large outputs such as scores). Returns rows loaded.
+
+    The table is split into Parquet files of `chunk_rows`, PUT from memory into one folder of the
+    landing stage, loaded with a single COPY, then removed. VARIANT columns hold JSON text and are
+    parsed during the COPY. Pass timestamps as ISO strings with an offset, so the session time
+    zone can't shift them.
+    """
+    cur.execute(create_table_sql(table, columns))
+    if data.num_rows == 0:
+        return 0
+    ensure_landing_stage(cur)
+    folder = f"@{LANDING_STAGE}/_writes/{table.rsplit('.', 1)[-1].lower()}/{uuid.uuid4().hex}/"
+    names: list[str] = []
+    try:
+        for i, start in enumerate(range(0, data.num_rows, chunk_rows)):
+            buf = io.BytesIO()
+            pq.write_table(data.slice(start, chunk_rows), buf, compression="zstd")
+            name = f"part-{i:05d}.parquet"
+            cur.execute(
+                f"PUT 'file://{name}' '{folder}' AUTO_COMPRESS = FALSE OVERWRITE = TRUE",
+                file_stream=io.BytesIO(buf.getvalue()),
+            )
+            names.append(name)
+        target = ", ".join(c.upper() for c in columns)
+        select = ", ".join(_select_expr(c, typ) for c, typ in columns.items())
+        files = ", ".join(sql_literal(n) for n in names)
+        cur.execute(
+            f"COPY INTO {table} ({target}) FROM (SELECT {select} FROM {folder}) "
+            f"FILES = ({files}) FILE_FORMAT = (FORMAT_NAME = '{PARQUET_FORMAT}') "
+            "ON_ERROR = ABORT_STATEMENT"
+        )
+        loaded = rows_loaded(cur)
+    finally:
+        cur.execute(f"REMOVE '{folder}'")
+    if loaded != data.num_rows:
+        raise RuntimeError(f"{table}: loaded {loaded} rows, expected {data.num_rows}")
     return loaded
 
 

@@ -107,13 +107,16 @@ order by {order}
 class NpiMatchingConfig(dg.Config):
     excluded_since: str = Field(
         default="",
-        description="YYYY-MM-DD. Empty: 1 January of the year after the first DEV_YEARS year.",
+        description=(
+            "YYYY-MM-DD. Empty: 1 January of the year after the earliest billing year loaded "
+            "(2014-01-01 with all CMS years), so every label window is covered."
+        ),
     )
     fraud_related_only: bool = Field(
         default=True, description="Only exclusion types flagged fraud_related in the seed."
     )
     validation_sample: int = Field(
-        default=300, description="LEIE individuals WITH an NPI to re-match as a check (0 = none)."
+        default=500, description="LEIE individuals WITH an NPI to re-match as a check (0 = none)."
     )
     max_api_calls: int = Field(
         default=0, description="Stop after this many API calls (0 = no limit). For trial runs."
@@ -128,6 +131,14 @@ def _records_sql(since: str, fraud_only: bool, *, with_npi: bool, limit: int = 0
         order="md5(exclusion_id)" if with_npi else "excl_date desc, exclusion_id",
         limit=f"limit {int(limit)}" if limit else "",
     )
+
+
+def default_since(cur: Any, dev_years: list[int]) -> str:
+    """1 January after the earliest billing year loaded: the first label window's start."""
+    cur.execute("select min(data_year) from MPR.CLEAN.PROVIDER_YEAR")
+    row = cur.fetchone()
+    first = int(row[0]) if row and row[0] is not None else min(dev_years)
+    return f"{first + 1}-01-01"
 
 
 def _fetch_dicts(cur: Any, sql: str) -> list[dict[str, Any]]:
@@ -265,12 +276,12 @@ def npi_matching(
     snowflake: SnowflakeResource,
 ) -> dg.MaterializeResult:
     settings = get_settings()
-    since = config.excluded_since or f"{min(settings.dev_year_list) + 1}-01-01"
     tag = f"mpr:{context.run_id}:npi_matching"
 
     with snowflake.get_connection() as conn:
         cur = conn.cursor()
         cur.execute(f"ALTER SESSION SET QUERY_TAG = {sql_literal(tag)}")
+        since = config.excluded_since or default_since(cur, settings.dev_year_list)
         rows = _fetch_dicts(cur, _records_sql(since, config.fraud_related_only, with_npi=False))
         val_rows = (
             _fetch_dicts(

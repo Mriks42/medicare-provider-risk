@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -28,8 +31,26 @@ class Settings(BaseSettings):
     snowflake_pipeline_warehouse: str = "MPR_PIPELINE_WH"
     snowflake_pipeline_private_key_path: str = "./keys/mpr_pipeline_svc.p8"
     snowflake_pipeline_private_key_passphrase: str = ""
+    # Read-only role for the serving export (SELECT on MPR.SERVING only).
+    snowflake_export_role: str = "APP_EXPORT"
 
     npi_api_qps: float = 2.0
+
+    # Postgres serving database. Empty host = no Postgres (the export then stops at S3).
+    postgres_host: str = ""
+    postgres_port: int = 5432
+    postgres_db: str = "mpr"
+    postgres_user: str = "mpr"
+    postgres_password: str = ""
+    postgres_sslmode: str = "prefer"
+
+    # MLflow tracking database (SQLite). Locally it is mlruns/mlflow.db; the copy in the lake at
+    # mlflow/tracking/mlflow.db is what the Fargate task reads.
+    mlflow_tracking_db: str = "mlruns/mlflow.db"
+
+    # Set in the container image and the task definition; recorded with every run.
+    image_tag: str = ""
+    git_sha: str = ""
 
     @property
     def dev_year_list(self) -> list[int]:
@@ -39,3 +60,27 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+KEY_ENV = "SNOWFLAKE_PIPELINE_PRIVATE_KEY"
+
+
+def materialize_private_key() -> Path | None:
+    """In AWS the pipeline's Snowflake key arrives as an environment variable (an ECS secret from
+    Secrets Manager). Write it to a 0600 file in a private temp folder, point every consumer at
+    that file (Snowflake connector, Dagster resource, dbt), and remove the variable so child
+    processes don't inherit it. Locally the variable is unset and the key file from .env is used.
+    """
+    pem = os.environ.pop(KEY_ENV, "")
+    if not pem.strip():
+        return None
+    folder = Path(tempfile.gettempdir()) / "mpr-keys"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = folder / "pipeline.p8"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(pem.strip() + "\n")
+    os.environ["SNOWFLAKE_PIPELINE_PRIVATE_KEY_PATH"] = str(path)
+    os.environ["DBT_SNOWFLAKE_PRIVATE_KEY_PATH"] = str(path)
+    get_settings.cache_clear()
+    return path
