@@ -432,6 +432,17 @@ The public IP adds $0.005 per hour. Ephemeral storage stays within the free 20 G
 
 ### 10.4 Snowflake credits
 
+**Account checks (setup.sql Part A, run 2026-12-14):**
+
+| Check | Result |
+|---|---|
+| Region | `AWS_US_EAST_2` |
+| Edition | **Enterprise** (a data retention above 1 day was accepted) |
+| `CORTEX_ENABLED_CROSS_REGION` | `ANY_REGION`. Cortex `COMPLETE` answered, so Cortex is available through cross-region inference. The project still doesn't depend on it. |
+| `VECTOR` type | Works |
+| Key-pair login | Both service users log in (`MPR_PIPELINE_SVC` as `PIPELINE_ROLE`, `MPR_AGENT_SVC` as `AGENT_READER`) |
+| Agent user | 30-second timeout active, and creating a table is refused |
+
 An X-Small warehouse uses 1 credit per hour, billed per second with a 60-second minimum each time it resumes. The Enterprise on-demand price is about $3 per credit; confirm it in Snowsight under Admin › Cost management.
 
 | Activity | Credits (est.) |
