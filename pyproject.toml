@@ -1,0 +1,53 @@
+[project]
+name = "medicare-provider-risk"
+version = "0.1.0"
+description = "Ranks Medicare providers by fraud risk for investigators. Prioritization, not a fraud verdict."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = ["mpr-common", "mpr-pipeline"]
+
+[tool.uv]
+# The root is a virtual workspace: it only ties the members together under one uv.lock.
+package = false
+
+[tool.uv.workspace]
+members = ["libs/common", "pipeline"]
+
+[tool.uv.sources]
+mpr-common = { workspace = true }
+mpr-pipeline = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "moto[s3]>=5.0",
+    "dagster-webserver",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+# The formatter wraps code; long URLs, SQL and messages are left as they are.
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["mpr_common", "mpr_pipeline"]
+
+[tool.ruff.lint.per-file-ignores]
+# Dagster resolves config and resource types from real (not string) annotations.
+"pipeline/src/mpr_pipeline/assets/*.py" = ["UP037"]
+"pipeline/src/mpr_pipeline/resources.py" = ["UP037"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+warn_unused_ignores = true
