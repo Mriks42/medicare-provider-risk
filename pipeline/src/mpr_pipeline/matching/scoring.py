@@ -11,7 +11,9 @@ Rules (MATCHER_VERSION below changes whenever they do):
    - state: any of its addresses, practice locations or license states is the LEIE state
    - city: one of its addresses is in the LEIE city (and state)
    - middle initial: match, conflict (both present and different) or unknown
-   - specialty: LEIE GENERAL/SPECIALTY family vs taxonomy family: match, conflict or unknown
+   - specialty: LEIE GENERAL/SPECIALTY family vs taxonomy family: match, conflict or unknown.
+     When LEIE describes a business role ("BUS OWNER/EXEC" + "DME - GENERAL"), the label is
+     the business type, not the profession, so a mismatch is 'unknown' instead of 'conflict'.
 3. Confidence:
    - high:   searched by name + state; exactly one candidate passes the name check; exact name,
              state matches; no conflict; at least one corroboration (middle, city or specialty).
@@ -32,9 +34,14 @@ import unicodedata
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from mpr_pipeline.matching.specialty import compare_families, leie_families, taxonomy_families
+from mpr_pipeline.matching.specialty import (
+    compare_families,
+    is_business_role,
+    leie_families,
+    taxonomy_families,
+)
 
-MATCHER_VERSION = "m2-2026.12.1"
+MATCHER_VERSION = "m2-2026.12.2"
 
 HIGH, MEDIUM, LOW, NONE = "high", "medium", "low", "none"
 NAME_STATE, NAME_ONLY, NOT_SEARCHABLE = "name_state", "name_only", "not_searchable"
@@ -262,6 +269,8 @@ def score_candidate(record: LeieRecord, candidate: Candidate) -> CandidateScore:
         leie_families(record.general_category, record.specialty),
         taxonomy_families(candidate.taxonomy_codes),
     )
+    if specialty == "conflict" and is_business_role(record.general_category, record.specialty):
+        specialty = "unknown"
     s = CandidateScore(
         npi=candidate.npi,
         display_name=candidate.display_name,

@@ -265,6 +265,15 @@ def test_low_when_specialty_conflicts() -> None:
     assert result.confidence == LOW
 
 
+def test_business_owner_label_is_not_evidence_against_a_profession() -> None:
+    # A physician assistant who owns a DME company: LEIE's specialty is the business type.
+    record = leie(general_category="BUS OWNER/EXEC", specialty="DME - GENERAL")
+    c = person("1000000001", "ALEX", "SAMPLE", taxonomy="363AS0400X", desc="PA, Surgical")
+    result = decide(record, cands(c), NAME_STATE)
+    assert result.best is not None and result.best.specialty == "unknown"
+    assert result.confidence == HIGH  # unique, in state, city matches
+
+
 def test_low_when_result_page_is_full() -> None:
     result = decide(
         leie(), cands(person("1000000001", "ALEX", "SAMPLE")), NAME_STATE, truncated=True

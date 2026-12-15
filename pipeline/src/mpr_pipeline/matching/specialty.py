@@ -122,6 +122,17 @@ def leie_families(general: str | None, specialty: str | None) -> frozenset[str]:
     return frozenset(f for f in found if f)
 
 
+_BUSINESS_ROLE = re.compile(r"BUS OWNER|OWNER/OPERATOR|\bOWNER\b|EMPLOYEE|MANAGER|ADMINISTRAT")
+
+
+def is_business_role(general: str | None, specialty: str | None) -> bool:
+    """LEIE describes the person's business, not their profession ("BUS OWNER/EXEC" + "PHARMACY").
+
+    Then a profession that differs from the business type is not evidence against a match.
+    """
+    return any(_BUSINESS_ROLE.search((x or "").upper()) for x in (general, specialty))
+
+
 def taxonomy_families(codes: list[str] | tuple[str, ...]) -> frozenset[str]:
     return frozenset(f for f in (taxonomy_family(c) for c in codes) if f)
 

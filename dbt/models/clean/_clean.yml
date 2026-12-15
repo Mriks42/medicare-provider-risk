@@ -116,13 +116,9 @@ models:
             expression: "not label_eligible or match_confidence in ('leie', 'high')"
     columns:
       - name: exclusion_id
-        data_tests:
-          - unique
-          - not_null
-          - relationships:
-              arguments:
-                to: ref('leie_exclusions')
-                field: exclusion_id
+        # One row per leie_exclusions row by construction (left join from it), so no
+        # relationships test: a test spanning both models would run before npi_matching.
+        data_tests: [unique, not_null]
       - name: npi
         data_tests:
           - matches_pattern:

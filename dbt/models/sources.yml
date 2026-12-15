@@ -23,12 +23,12 @@ sources:
         description: One full copy of the OIG LEIE (UPDATED.csv) per monthly release.
         meta:
           dagster:
-            asset_key: ["leie_raw_tables"]
+            asset_key: ["leie_snapshots_raw_table"]
       - name: leie_supplements
         description: OIG LEIE monthly supplements, new exclusions (_KIND = excl) and reinstatements (rein).
         meta:
           dagster:
-            asset_key: ["leie_raw_tables"]
+            asset_key: ["leie_supplements_raw_table"]
 
   - name: matching
     database: "{{ target.database }}"

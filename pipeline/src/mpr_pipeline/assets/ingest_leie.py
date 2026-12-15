@@ -6,6 +6,7 @@ kept permanently, along with every supplement file still online. That is how his
 
 import hashlib
 import time
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 
@@ -224,18 +225,33 @@ def leie_files(
     )
 
 
-@dg.asset(
-    group_name="ingest",
-    kinds={"snowflake"},
-    deps=[leie_files],
-    description=(
-        "COPY INTO MPR.RAW.LEIE_SNAPSHOTS (one copy of the full list per monthly release) and "
-        "MPR.RAW.LEIE_SUPPLEMENTS (monthly exclusions and reinstatements), row counts verified."
-    ),
+@dg.multi_asset(
+    specs=[
+        dg.AssetSpec(
+            "leie_snapshots_raw_table",
+            group_name="ingest",
+            kinds={"snowflake"},
+            deps=[leie_files],
+            description=(
+                "COPY INTO MPR.RAW.LEIE_SNAPSHOTS: one copy of the full list per monthly "
+                "release, row counts verified."
+            ),
+        ),
+        dg.AssetSpec(
+            "leie_supplements_raw_table",
+            group_name="ingest",
+            kinds={"snowflake"},
+            deps=[leie_files],
+            description=(
+                "COPY INTO MPR.RAW.LEIE_SUPPLEMENTS: monthly new exclusions and reinstatements, "
+                "row counts verified."
+            ),
+        ),
+    ],
 )
 def leie_raw_tables(
     context: dg.AssetExecutionContext, storage: StorageResource, snowflake: SnowflakeResource
-) -> dg.MaterializeResult:
+) -> Iterator[dg.MaterializeResult]:
     manifest = SnowflakeManifestStore(snowflake.get_connection)
     store = storage.get()
     snapshots = load_pending(
@@ -266,10 +282,14 @@ def leie_raw_tables(
             "_RELEASE": e.release,
         },
     )
-    return dg.MaterializeResult(
+    yield dg.MaterializeResult(
+        asset_key="leie_snapshots_raw_table",
+        metadata={"snapshots": dg.MetadataValue.md(markdown_table(snapshots))},
+    )
+    yield dg.MaterializeResult(
+        asset_key="leie_supplements_raw_table",
         metadata={
-            "snapshots": dg.MetadataValue.md(markdown_table(snapshots)),
             "supplements_loaded": len(supplements),
             "supplement_rows": sum(r["rows"] for r in supplements),
-        }
+        },
     )

@@ -1,5 +1,7 @@
 """Dagster resources built from settings (.env locally, environment variables and secrets in AWS)."""
 
+import os
+
 import dagster as dg
 from dagster_snowflake import SnowflakeResource
 
@@ -36,6 +38,30 @@ class StorageResource(dg.ConfigurableResource):
                 aws_region=self.aws_region,
             )
         )
+
+
+def export_dbt_env(settings: Settings) -> None:
+    """dbt reads its Snowflake credentials from environment variables (dbt/profiles.yml).
+
+    Locally they come from .env through Settings; in AWS the task environment already has them,
+    so existing values are never overwritten. The key path is made absolute because dbt runs
+    from the dbt/ folder.
+    """
+    from pathlib import Path
+
+    values = {
+        "SNOWFLAKE_ACCOUNT": settings.snowflake_account,
+        "SNOWFLAKE_DATABASE": settings.snowflake_database,
+        "SNOWFLAKE_PIPELINE_USER": settings.snowflake_pipeline_user,
+        "SNOWFLAKE_PIPELINE_ROLE": settings.snowflake_pipeline_role,
+        "SNOWFLAKE_PIPELINE_WAREHOUSE": settings.snowflake_pipeline_warehouse,
+        "SNOWFLAKE_PIPELINE_PRIVATE_KEY_PASSPHRASE": settings.snowflake_pipeline_private_key_passphrase,
+        "DBT_SNOWFLAKE_PRIVATE_KEY_PATH": str(
+            Path(settings.snowflake_pipeline_private_key_path).resolve()
+        ),
+    }
+    for name, value in values.items():
+        os.environ.setdefault(name, value)
 
 
 def snowflake_resource(settings: Settings) -> SnowflakeResource:
