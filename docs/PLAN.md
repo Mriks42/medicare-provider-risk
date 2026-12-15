@@ -243,7 +243,7 @@ Codes come from the OIG [exclusion authorities](https://oig.hhs.gov/exclusions/a
 | BRCH CIA | Breach of a Corporate Integrity Agreement | 14 | **Fraud-related** | CIAs follow fraud settlements |
 | BRCH SA | Breach of a settlement agreement | 28 | **Fraud-related** | Follows fraud settlements |
 | 1156 | QIO quality-of-care findings | 53 | Not fraud | Quality of care |
-| 1160 | Legacy code; meaning to confirm with OIG in M2 | 8 | Not fraud | Unknown, so excluded |
+| 1160 | Legacy peer-review (PSRO) sanction, the predecessor of 1156. Not defined by OIG; all 8 rows are dated 1981–1983, and 1156 starts in Oct 1982 | 8 | Not fraud | Quality of care; predates every label window |
 
 That makes 34,067 rows fraud-related under this proposal. `1128b4` is the largest class. Some license actions come from fraud, but the code can't show which, so they stay out of the label, as the brief asks.
 
@@ -571,7 +571,7 @@ Each milestone gets its own branch and small commits, and nothing is pushed. **I
 
 ## 15. Open decisions
 
-1. **Exclusion-type split** (section 5). It is confirmed in M2, after seeing match rates. The borderline codes are 1128b2 (included) and 1128b5 (excluded).
+1. **Exclusion-type split** (section 5). Implemented in M2 as `dbt/seeds/exclusion_types.csv`, waiting for the owner's confirmation at the M2 checkpoint. The borderline codes are 1128b2 (included) and 1128b5 (excluded). 1128Aa, BRCH CIA, BRCH SA and 1160 are not defined on the OIG authorities page or in the record layout; their meaning is inferred and marked so in the seed.
 2. **Budget values:** AWS $25/month; Snowflake monitor 40 credits/month.
 3. **AWS Paid plan and advanced features (M8):** GitHub OIDC is blocked on this projects account. The choice is between deploying from the laptop with `aws login` on the Free or Paid plan, or upgrading and turning on advanced features, which is irreversible, removes spend limits, and would also allow the S3 external stage.
 4. **After the Snowflake trial:** pay-as-you-go (recommended) or the duckdb fallback for monthly runs.
