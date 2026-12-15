@@ -6,6 +6,8 @@ serving models through the `ml` and `ops` sources in dbt/models/sources.yml.
 
 from __future__ import annotations
 
+from typing import Any
+
 FEATURES_TABLE = "MPR.FEATURES.PROVIDER_YEAR_FEATURES"
 
 SCORES_TABLE = "MPR.ML.SCORES"
@@ -150,6 +152,28 @@ RUNS_COLUMNS: dict[str, str] = {
 }
 
 
+ALL_TABLES: dict[str, dict[str, str]] = {
+    SCORES_TABLE: SCORES_COLUMNS,
+    SCORE_RUNS_TABLE: SCORE_RUNS_COLUMNS,
+    MODELS_TABLE: MODELS_COLUMNS,
+    DRIFT_TABLE: DRIFT_COLUMNS,
+    FRESHNESS_TABLE: FRESHNESS_COLUMNS,
+    LIVE_CHECK_TABLE: LIVE_CHECK_COLUMNS,
+    DBT_RESULTS_TABLE: DBT_RESULTS_COLUMNS,
+    RUNS_TABLE: RUNS_COLUMNS,
+}
+
+
 def create_table_sql(table: str, columns: dict[str, str]) -> str:
     defs = ", ".join(f"{c.upper()} {t}" for c, t in columns.items())
     return f"CREATE TABLE IF NOT EXISTS {table} ({defs})"
+
+
+def ensure_all(cur: Any) -> None:
+    """Create every table above if it's missing (metadata only, no warehouse time).
+
+    The dbt serving views read them, and Snowflake can't create a view over a missing table,
+    so a brand-new database needs them before the first dbt build.
+    """
+    for table, columns in ALL_TABLES.items():
+        cur.execute(create_table_sql(table, columns))

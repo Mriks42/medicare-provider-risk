@@ -99,7 +99,7 @@ def _record_model(cur: Any, champion: Champion, features: FeatureSet) -> None:
                 "test_year": champion.test_year,
                 "label_window": champion.label_window,
                 "n_features": len(features.all),
-                "report": json.dumps(champion.report, default=str),
+                "report": json.dumps(champion.report, default=str, allow_nan=False),
                 "recorded_at": _now(),
             }
         ],

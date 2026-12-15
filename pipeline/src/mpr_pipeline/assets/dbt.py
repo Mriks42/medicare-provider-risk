@@ -21,6 +21,7 @@ from dagster_snowflake import SnowflakeResource
 
 from mpr_pipeline.monitoring import dbt_result_rows
 from mpr_pipeline.ops_tables import DBT_RESULTS_COLUMNS, DBT_RESULTS_TABLE
+from mpr_pipeline.ops_tables import ensure_all as ensure_ops_tables
 from mpr_pipeline.snowflake_write import write_rows
 
 DBT_PROJECT_DIR = Path(
@@ -44,6 +45,8 @@ class MprDbtTranslator(DagsterDbtTranslator):
 def mpr_dbt_assets(
     context: dg.AssetExecutionContext, dbt: DbtCliResource, snowflake: SnowflakeResource
 ) -> Iterator[Any]:
+    with snowflake.get_connection() as conn:  # the serving views need these to exist
+        ensure_ops_tables(conn.cursor())
     invocation = dbt.cli(["build"], context=context, raise_on_error=False)
     yield from invocation.stream()
     try:

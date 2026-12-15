@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -87,6 +88,18 @@ def _parse_years(value: str | None) -> list[int]:
     return [int(y) for y in json.loads(value or "[]")]
 
 
+def json_safe(value: Any) -> Any:
+    """NaN and infinity -> None, recursively. Strict JSON (Postgres jsonb) has no NaN, and the
+    M4 report has NaN recalls for groups without positives."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {k: json_safe(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [json_safe(v) for v in value]
+    return value
+
+
 def load_champion(settings: Settings, alias: str = CHAMPION_ALIAS) -> Champion:
     """The model behind `alias`, with the split it was trained on and its results report."""
     _quiet_mlflow()
@@ -119,7 +132,7 @@ def load_champion(settings: Settings, alias: str = CHAMPION_ALIAS) -> Champion:
         valid_year=int(params.get("split.valid_year", 0)),
         test_year=int(params.get("split.test_year", 0)),
         label_window=int(params.get("split.label_window_years", 2)),
-        report=report,
+        report=json_safe(report),
     )
 
 

@@ -12,6 +12,7 @@ import pytest
 from mpr_ml.data import FeatureSet
 from mpr_ml.explain import shap_values
 from mpr_ml.feature_text import FeatureSpec
+from mpr_ml.registry import json_safe
 from mpr_ml.scoring import (
     assign_tiers,
     competition_rank,
@@ -184,6 +185,13 @@ def test_scoring_years_skip_training_years_and_refuse_them_when_asked() -> None:
         scoring_years(list(range(2013, 2025)), train, [2021, 2024])
     with pytest.raises(ValueError, match="no features"):
         scoring_years(list(range(2013, 2025)), train, [2025])
+
+
+def test_reports_lose_nan_so_postgres_jsonb_accepts_them() -> None:
+    report = {"recall": float("nan"), "groups": [{"lift": float("inf")}, {"lift": 2.5}], "n": 3}
+    clean = json_safe(report)
+    assert clean == {"recall": None, "groups": [{"lift": None}, {"lift": 2.5}], "n": 3}
+    json.dumps(clean, allow_nan=False)  # strict JSON now
 
 
 def test_fingerprint_changes_with_the_model_or_the_features_only() -> None:

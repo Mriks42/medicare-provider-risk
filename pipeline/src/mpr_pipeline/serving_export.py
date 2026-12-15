@@ -10,7 +10,7 @@ query result through Arrow batches into one Parquet file per table:
 The Parquet schema comes from Snowflake's column metadata, not from the first batch: the
 connector picks the narrowest integer type per batch (int8 in one, int16 in the next), which a
 single Parquet file can't hold. Integers become int64, decimals float64, VARIANT JSON text,
-timestamps microseconds in UTC. Memory stays at one batch.
+timestamps microseconds in UTC. Batches are grouped into row groups of ~250k rows (memory: one row group).
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from mpr_common.storage import Storage
 
 SERVING_PREFIX = "serving"
 LATEST_KEY = f"{SERVING_PREFIX}/latest.json"
+ROW_GROUP_ROWS = 250_000
 
 # snowflake.connector.constants FIELD_TYPES ids
 _FIXED, _REAL, _TEXT, _DATE, _TIMESTAMP, _VARIANT = 0, 1, 2, 3, 4, 5
@@ -101,12 +102,22 @@ def export_query(cur: Any, sql: str, store: Storage, key: str) -> tuple[int, int
     rows = 0
     with store.open_write(key, "application/vnd.apache.parquet") as sink:
         with pq.ParquetWriter(sink, schema, compression="zstd") as writer:
+            # The connector's batches are small (hundreds to ~100k rows). Collect them into row
+            # groups of about ROW_GROUP_ROWS: fewer, larger row groups compress better and read
+            # faster, at the cost of holding one row group in memory.
+            pending: list[pa.Table] = []
+            pending_rows = 0
             for batch in cur.fetch_arrow_batches():
                 part = conform(batch, schema)
-                writer.write_table(part)
-                rows += part.num_rows
-            if rows == 0:
-                writer.write_table(schema.empty_table())
+                pending.append(part)
+                pending_rows += part.num_rows
+                if pending_rows >= ROW_GROUP_ROWS:
+                    writer.write_table(pa.concat_tables(pending))
+                    rows += pending_rows
+                    pending, pending_rows = [], 0
+            if pending or rows == 0:
+                writer.write_table(pa.concat_tables(pending) if pending else schema.empty_table())
+                rows += pending_rows
         size = sink.tell()
     return rows, size, schema.names
 
