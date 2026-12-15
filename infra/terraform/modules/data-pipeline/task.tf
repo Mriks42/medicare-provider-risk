@@ -261,7 +261,7 @@ resource "aws_cloudwatch_event_target" "monthly" {
 # Failure alerts -> SNS (email)
 # ---------------------------------------------------------------------------
 resource "aws_cloudwatch_event_rule" "task_failed" {
-  count = var.alerts_topic_arn != "" ? 1 : 0
+  count = var.alerts_enabled ? 1 : 0
 
   name        = "${local.family}-failed"
   description = "The pipeline task stopped with a non-zero exit code, or failed to start"
@@ -281,7 +281,7 @@ resource "aws_cloudwatch_event_rule" "task_failed" {
 }
 
 resource "aws_cloudwatch_event_target" "task_failed" {
-  count = var.alerts_topic_arn != "" ? 1 : 0
+  count = var.alerts_enabled ? 1 : 0
 
   rule      = aws_cloudwatch_event_rule.task_failed[0].name
   target_id = "alerts-topic"
@@ -298,7 +298,7 @@ resource "aws_cloudwatch_event_target" "task_failed" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "schedule_failed" {
-  count = local.task_enabled && var.alerts_topic_arn != "" ? 1 : 0
+  count = local.task_enabled && var.alerts_enabled ? 1 : 0
 
   alarm_name          = "${local.family}-schedule-failed"
   alarm_description   = "EventBridge could not start the monthly pipeline task (after its retries)."

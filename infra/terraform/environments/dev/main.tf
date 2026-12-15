@@ -42,6 +42,7 @@ module "data_pipeline" {
   subnet_ids         = module.network.public_subnet_ids
   security_group_id  = module.network.pipeline_security_group_id
   alerts_topic_arn   = module.monitoring.alerts_topic_arn
+  alerts_enabled     = true
   schedule_enabled   = var.pipeline_schedule_enabled
   task_cpu           = var.pipeline_task_cpu
   task_memory        = var.pipeline_task_memory

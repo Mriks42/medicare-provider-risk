@@ -51,9 +51,15 @@ variable "security_group_id" {
 }
 
 variable "alerts_topic_arn" {
-  description = "SNS topic for failure alerts. Empty: no alerts."
+  description = "SNS topic for failure alerts (used when alerts_enabled)."
   type        = string
   default     = ""
+}
+
+variable "alerts_enabled" {
+  description = "Send failure alerts to alerts_topic_arn. A plain flag, because count can't depend on an ARN that is only known after apply."
+  type        = bool
+  default     = false
 }
 
 variable "schedule_expression" {
