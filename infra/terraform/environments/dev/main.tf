@@ -32,7 +32,8 @@ module "monitoring" {
 module "data_pipeline" {
   source = "../../modules/data-pipeline"
 
-  name_prefix = local.name_prefix
+  name_prefix     = local.name_prefix
+  lake_bucket_arn = module.storage.lake_bucket_arn
 }
 
 # VPC, subnets, S3 gateway endpoint, security groups (M5). No NAT gateway.

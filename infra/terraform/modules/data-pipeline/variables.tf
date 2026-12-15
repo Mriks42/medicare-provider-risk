@@ -3,6 +3,11 @@ variable "name_prefix" {
   type        = string
 }
 
+variable "lake_bucket_arn" {
+  description = "ARN of the data lake bucket (from the storage module)."
+  type        = string
+}
+
 variable "schedule_expression" {
   description = "EventBridge schedule for the monthly run. LEIE is posted around the 10th; run on the 12th at 09:00 UTC."
   type        = string

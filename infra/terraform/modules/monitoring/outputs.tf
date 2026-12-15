@@ -1,1 +1,4 @@
-# Planned outputs: budget_name (M1), alarm_topic_arn (M5).
+output "budget_name" {
+  description = "Name of the monthly AWS budget."
+  value       = aws_budgets_budget.monthly.name
+}

@@ -17,11 +17,37 @@ TF_DIR       := $(TF_ROOT)/environments/$(TF_ENV)
 # for fmt and validate: bootstrap, plan and apply need a local install and AWS credentials.
 TF ?= $(shell command -v terraform >/dev/null 2>&1 && echo terraform || echo "docker run --rm -v $(CURDIR):/w -w /w hashicorp/terraform:$(TF_VERSION)")
 
+DAGSTER_HOME := $(CURDIR)/.dagster_home
+export DAGSTER_HOME
+DAGSTER_MODULE := mpr_pipeline.definitions
+
 .DEFAULT_GOAL := help
-.PHONY: help tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down
+.PHONY: help setup test lint dagster-dev ingest-dev tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+# ---------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------
+setup: ## Install Python 3.12 and all dependencies from uv.lock
+	uv sync --frozen
+
+test: ## Run the Python tests
+	uv run pytest
+
+lint: ## Lint, check formatting and type-check
+	uv run ruff check .
+	uv run ruff format --check .
+	uv run mypy libs/common/src pipeline/src
+
+dagster-dev: ## Open the Dagster UI at http://localhost:3000
+	@mkdir -p $(DAGSTER_HOME)
+	uv run dagster dev -m $(DAGSTER_MODULE)
+
+ingest-dev: ## Ingest the dev-scope CMS years and LEIE into S3 and Snowflake RAW
+	@mkdir -p $(DAGSTER_HOME)
+	uv run dagster job execute -m $(DAGSTER_MODULE) -j ingest_job
 
 # ---------------------------------------------------------------------
 # Terraform
