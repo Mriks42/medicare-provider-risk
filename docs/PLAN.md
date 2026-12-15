@@ -326,6 +326,15 @@ A leakage test checks that every feature for year t is computed only from rows w
 
 **Region:** `us-east-2` (Ohio), the same as the Snowflake account (`AWS_US_EAST_2`). S3-to-Snowflake traffic stays in-region.
 
+**Account type: AWS "projects" sign-up (launched September 2026).** Verified on 2026-12-14:
+
+- The account is a *project*, owned by an AWS Builder ID. AWS assigns US projects to `us-east-2`, and AWS-managed SCPs (`RegionFloor`, `BlockOrgEscape`) block other regions and changes to the AWS organization.
+- **There are no IAM users and no root credentials page.** Those need "advanced features", which can't be undone. Turning them on requires the Paid plan, stops further credit earning, and rules out a spend limit. We don't turn them on.
+- **CLI, SDK and Terraform access use `aws login --profile mpr`.** The credentials are for the project's `AccountFullAccessRole`; they last 12 hours and renew automatically for up to 90 days. Terraform 1.17 with AWS provider 6.75 accepts them directly; a read-only `terraform plan` was confirmed.
+- **Free plan status:** USD 100 in credits and 183 days remaining on 2026-12-14, so the Free plan ends around **2027-06-15**.
+- **Spend limit:** Paid-plan projects can set one, and AWS pauses the project's resources when it's reached. Set it when upgrading (section 11).
+- **Still to verify:** whether a project can create an IAM OIDC identity provider for GitHub Actions. This is tested in M8. Advanced features would only come up again if it's blocked.
+
 **Free plan terms** (AWS "Choosing a plan" page):
 
 - New accounts get USD 100 in credits, plus up to USD 100 more for completing activities.
@@ -351,7 +360,7 @@ A leakage test checks that every feature for year t is computed only from rows w
 | IAM, STS | Roles, GitHub OIDC | Included. OIDC providers aren't mentioned separately; checked in M8. |
 | VPC (S3 gateway endpoint) | Private S3 access, free | Included |
 | **App Runner** | (was the API host in the brief) | **Not available.** AWS closed App Runner to new customers in 2026, and it isn't on the Free plan list. |
-| IAM Identity Center | (would be used for CLI sign-in) | **Not supported on the Free plan.** We use `aws login` instead (see the M0 stop notes). |
+| IAM Identity Center, IAM users | (would be used for CLI sign-in) | **Not available without advanced features.** We use `aws login` (Builder ID), verified with the CLI and Terraform. |
 
 **Replacing App Runner.** The API runs as an **ECS Fargate service (ARM64, 0.25 vCPU / 0.5 GB) behind an API Gateway HTTP API**, connected by a VPC Link and Cloud Map service discovery. There is no load balancer and no NAT. It costs about $11/month for the API task, against about $28/month for the ALB-based ECS Express Mode that AWS recommends as the App Runner replacement.
 
@@ -459,7 +468,7 @@ Briefs and "Ask the data" use `claude-haiku-5-5` by default. Per-call token coun
 Recommendations:
 
 1. Keep the app down (`make app-down`) except during demos.
-2. **Upgrade to the Paid plan before M8.** Remaining credits carry over, and the account won't close.
+2. **Upgrade to the Paid plan before M8,** and in the same step set a **spend limit** on the project (for example $40/month). Remaining credits carry over, the account won't close, and AWS pauses the project instead of running up a bill. Don't turn on advanced features: that removes the spend limit.
 3. The AWS Budgets alarm is set to $25/month, measured without credits, so you see the real spend.
 
 ## 12. Security model
@@ -541,7 +550,7 @@ Each milestone gets its own branch and small commits, and nothing is pushed. **I
 
 1. **Exclusion-type split** (section 5). It is confirmed in M2, after seeing match rates. The borderline codes are 1128b2 (included) and 1128b5 (excluded).
 2. **Budget values:** AWS $25/month; Snowflake monitor 40 credits/month.
-3. **AWS Paid plan:** whether to upgrade before M8. Recommended.
+3. **AWS Paid plan:** whether to upgrade before M8, with a spend limit. Recommended. Advanced features stay off unless M8 shows GitHub OIDC is blocked.
 4. **After the Snowflake trial:** pay-as-you-go (recommended) or the duckdb fallback for monthly runs.
 5. **Provider and Service dataset:** include it in M4 or leave it for later. It roughly multiplies load cost by 7.
 
