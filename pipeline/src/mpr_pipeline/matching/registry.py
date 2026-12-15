@@ -197,6 +197,28 @@ class NpiRegistryClient:
         return payload
 
 
+class Registry(Protocol):
+    def search(self, query: RegistryQuery) -> dict[str, Any]: ...
+
+
+class HiddenNpiView:
+    """The registry as if one person were missing from it: the impostor test.
+
+    Validation records all have a known NPI, so the right person is always in the registry and a
+    unique name match is usually them. Most records we really match never had an NPI. Hiding the
+    true NPI recreates that situation: anything the matcher still returns is the wrong person.
+    """
+
+    def __init__(self, inner: Registry, hidden_npi: str) -> None:
+        self._inner = inner
+        self._hidden = hidden_npi
+
+    def search(self, query: RegistryQuery) -> dict[str, Any]:
+        payload = self._inner.search(query)
+        results = [r for r in payload.get("results") or [] if r.get("number") != self._hidden]
+        return {**payload, "results": results}
+
+
 def candidates_from(payload: dict[str, Any]) -> list[Candidate]:
     return [
         Candidate.from_api(r)
@@ -205,7 +227,7 @@ def candidates_from(payload: dict[str, Any]) -> list[Candidate]:
     ]
 
 
-def match_record(record: LeieRecord, registry: NpiRegistryClient) -> MatchResult:
+def match_record(record: LeieRecord, registry: Registry) -> MatchResult:
     """Search by last + first name + state; if no name matches there, search nationwide.
 
     A nationwide hit can reach at most 'medium' (see scoring.decide): LEIE addresses are often

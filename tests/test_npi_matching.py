@@ -385,6 +385,26 @@ def test_match_record_skips_unknown_state_and_missing_names() -> None:
     assert [r.get("state") for r in fake.requests] == [None]  # straight to nationwide
 
 
+def test_impostor_view_hides_the_true_person() -> None:
+    # With the true NPI hidden, the only same-name person left is someone else: any match is wrong.
+    fake = FakeRegistry(
+        {
+            ("SAMPLE", "ALEX", "IL"): [
+                person("1000000001", "ALEX", "SAMPLE"),
+                person("1000000002", "ALEX", "SAMPLE", city="PEORIA"),
+            ]
+        }
+    )
+    client = make_client(fake)
+    assert match_record(leie(), client).confidence == LOW  # two candidates, ambiguous
+    impostor = match_record(leie(), reg.HiddenNpiView(client, "1000000001"))
+    assert impostor.matched_npi == "1000000002"  # a wrong person, and the test counts it
+    # A same-name, same-state stranger in the same specialty passes as 'high': the failure mode
+    # the impostor test measures, and why its false-match rate decides what may feed labels.
+    assert impostor.confidence == HIGH
+    assert client.api_calls == 1  # the hidden view reuses the cache
+
+
 def test_throttle_spaces_requests_at_the_configured_rate() -> None:
     clock = FakeClock()
     fake = FakeRegistry({})

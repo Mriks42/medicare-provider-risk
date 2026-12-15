@@ -4,9 +4,12 @@ Scope: individuals in CLEAN.LEIE_EXCLUSIONS with no LEIE NPI, excluded on or aft
 `excluded_since` (default: 1 January of the year after the first dev year, so the label windows
 of the loaded billing years are covered), fraud-related types only unless configured otherwise.
 
-Validation: the same matcher runs on a deterministic sample of LEIE individuals that DO carry
-an NPI, pretending it is missing. Comparing the match with the true NPI measures how often
-each confidence level is right. That is the evidence for letting only 'high' create labels.
+Validation, two tests on a deterministic sample of LEIE individuals that DO carry an NPI:
+  1. Re-match pretending the NPI is missing; compare with the true NPI. This measures how often a
+     confidence level is right when the person IS in the registry.
+  2. Impostor test: re-match with the true NPI hidden from every registry answer. Anything the
+     matcher still returns is the wrong person. Most exclusions we really match never had an NPI,
+     so this false-match rate is what decides how trustworthy a match is in practice.
 
 Outputs (replaced on every run; the API cache makes reruns free):
   MPR.CLEAN.LEIE_NPI_MATCH_RESULTS  one row per searched exclusion (read by dbt)
@@ -34,7 +37,13 @@ from mpr_pipeline.matching.cache import (
     LOAD_CACHE_SQL,
     LakeSnowflakeCache,
 )
-from mpr_pipeline.matching.registry import BudgetExhausted, NpiRegistryClient, match_record
+from mpr_pipeline.matching.registry import (
+    BudgetExhausted,
+    HiddenNpiView,
+    NpiRegistryClient,
+    Registry,
+    match_record,
+)
 from mpr_pipeline.matching.scoring import HIGH, LOW, MEDIUM, NONE, LeieRecord, MatchResult
 from mpr_pipeline.resources import StorageResource
 from mpr_pipeline.snowflake_load import sql_literal
@@ -74,7 +83,13 @@ VALIDATION_COLUMNS: dict[str, str] = {
     "excl_date": "DATE",
     "general_category": "VARCHAR",
     "specialty": "VARCHAR",
+    "impostor_confidence": "VARCHAR",
+    "impostor_npi": "VARCHAR",
+    "impostor_reason": "VARCHAR",
 }
+# New API answers are written to the lake at once (crash-safe) and indexed in Snowflake in
+# batches. Large batches keep the warehouse asleep: at 200, M2's first run woke it ~47 times.
+CACHE_FLUSH_BATCH = 2500
 
 RECORDS_SQL = """
 select exclusion_id, last_name, first_name, middle_name, state, city, general_category,
@@ -168,13 +183,31 @@ def _summary(results: list[MatchResult]) -> list[dict[str, Any]]:
     ]
 
 
+def run_impostor(
+    rows: list[dict[str, Any]], registry: Registry, log: Callable[[str], None]
+) -> dict[str, MatchResult]:
+    """Re-match each validation record with its true NPI hidden (see the module docstring)."""
+    out: dict[str, MatchResult] = {}
+    for row in rows:
+        out[row["exclusion_id"]] = match_record(
+            _to_record(row), HiddenNpiView(registry, row["npi"])
+        )
+    counts = Counter(r.confidence for r in out.values())
+    log(f"impostor test: {dict(counts)} of {len(rows)} (any match is a wrong person)")
+    return out
+
+
 def _validation_rows(
-    rows: list[dict[str, Any]], results: list[MatchResult], stamp: dict[str, Any]
+    rows: list[dict[str, Any]],
+    results: list[MatchResult],
+    impostor: dict[str, MatchResult],
+    stamp: dict[str, Any],
 ) -> list[dict[str, Any]]:
     out = []
     by_id = {r["exclusion_id"]: r for r in rows}
     for res in results:
         src = by_id[res.exclusion_id]
+        imp = impostor.get(res.exclusion_id)
         row = {k: v for k, v in res.to_row().items() if k != "candidates_json"}
         row.update(stamp)
         row.update(
@@ -186,6 +219,9 @@ def _validation_rows(
                 "excl_date": src["excl_date"],
                 "general_category": src["general_category"],
                 "specialty": src["specialty"],
+                "impostor_confidence": imp.confidence if imp else None,
+                "impostor_npi": imp.matched_npi if imp else None,
+                "impostor_reason": imp.reason if imp else None,
             }
         )
         out.append(row)
@@ -198,13 +234,15 @@ def _validation_summary(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for level in LEVELS:
         subset = [r for r in rows if r["confidence"] == level]
         correct = sum(1 for r in subset if r["correct"])
+        impostors = sum(1 for r in rows if r["impostor_confidence"] == level)
         table.append(
             {
                 "confidence": level,
-                "records": len(subset),
+                "person_in_registry": len(subset),
                 "correct_npi": correct,
                 "precision": f"{correct / len(subset):.1%}" if subset and level != NONE else "",
-                "share_of_sample": f"{len(subset) / total:.1%}",
+                "person_hidden_wrong_match": impostors if level != NONE else "",
+                "false_match_rate": f"{impostors / total:.1%}" if level != NONE else "",
             }
         )
     return table
@@ -260,27 +298,38 @@ def npi_matching(
             write_rows(c.cursor(), CACHE_TABLE, CACHE_COLUMNS, batch)
 
     cache = LakeSnowflakeCache(
-        storage.get(), preloaded, run_id=context.run_id, flush_rows=flush_rows
+        storage.get(),
+        preloaded,
+        run_id=context.run_id,
+        flush_rows=flush_rows,
+        batch_size=CACHE_FLUSH_BATCH,
     )
     started = time.monotonic()
+    val_results: list[MatchResult] = []
+    impostor: dict[str, MatchResult] = {}
     try:
         with http.make_client(settings) as client:
             registry = NpiRegistryClient(
                 client, cache, qps=settings.npi_api_qps, max_api_calls=config.max_api_calls
             )
             results, stopped = run_matching(rows, registry, context.log.info, "matching")
-            val_results: list[MatchResult] = []
             if not stopped and val_rows:
                 val_results, stopped = run_matching(
                     val_rows, registry, context.log.info, "validation"
                 )
+            if not stopped and val_rows:
+                try:
+                    impostor = run_impostor(val_rows, registry, context.log.info)
+                except BudgetExhausted as e:
+                    context.log.info(f"impostor test skipped: {e}")
+                    stopped = True
     finally:
         cache.flush()
     minutes = (time.monotonic() - started) / 60
 
     stamp = {"matched_at": datetime.now(UTC), "run_id": context.run_id}
     result_rows = [{**r.to_row(), **stamp} for r in results]
-    validation_rows = _validation_rows(val_rows, val_results, stamp)
+    validation_rows = _validation_rows(val_rows, val_results, impostor, stamp)
     with snowflake.get_connection() as conn:
         cur = conn.cursor()
         cur.execute(f"ALTER SESSION SET QUERY_TAG = {sql_literal(tag)}")
