@@ -1,0 +1,66 @@
+version: 2
+
+models:
+  - name: provider_year_features
+    description: >
+      One row per provider-year with volume, payment, intensity, mix, year-over-year change and
+      peer-comparison features. Uses only year t and t-1; proven by
+      tests/assert_features_use_only_past.sql. Every column has a plain-English sentence in
+      seeds/feature_catalog.csv (tests/assert_feature_catalog_covers_features.sql).
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [npi, data_year]
+      - equal_row_count:
+          arguments:
+            compare_model: ref('provider_year')
+      - expression_is_true:
+          arguments:
+            expression: "years_billed_to_date >= 1 and (has_prior_year or benes_yoy is null)"
+      - expression_is_true:
+          arguments:
+            expression: "pay_per_bene_pctl_spec is null or pay_per_bene_pctl_spec between 0 and 1"
+    columns:
+      - name: npi
+        data_tests: [not_null]
+      - name: data_year
+        data_tests: [not_null]
+
+  - name: provider_year_labels
+    description: >
+      Label per provider-year (PLAN.md section 6): 1 if a fraud-related LEIE exclusion on an NPI
+      that LEIE itself gives falls in [Jan 1 of t+1, Dec 31 of t+2]; NULL if that window isn't
+      fully observable yet. in_training_eval is false for prior exclusions, uncertain registry
+      matches, windows with only non-fraud exclusions, and incomplete windows.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [npi, data_year]
+      - equal_row_count:
+          arguments:
+            compare_model: ref('provider_year')
+      - expression_is_true:
+          arguments:
+            expression: "(label is null) = (not window_complete)"
+      - expression_is_true:
+          arguments:
+            # a positive's exclusion is inside its window and strictly after year t
+            expression: >-
+              label is distinct from 1
+              or (first_fraud_excl_date between window_start and window_end
+                  and extract(year from first_fraud_excl_date) > data_year)
+      - expression_is_true:
+          arguments:
+            expression: "not in_training_eval or (label is not null and not prior_exclusion)"
+      - expression_is_true:
+          arguments:
+            expression: "not (uncertain_match and label = 1)"
+    columns:
+      - name: label
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+                quote: false
+      - name: in_training_eval
+        data_tests: [not_null]

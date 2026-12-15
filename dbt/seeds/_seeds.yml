@@ -28,6 +28,22 @@ seeds:
               arguments:
                 values: [state, territory, military, unknown, foreign]
 
+  - name: feature_catalog
+    description: >
+      One row per feature column of provider_year_features: group, short label, display format
+      and a plain-English sentence template ({value}, {abs}, {direction}, {specialty}, {state},
+      {year}). Used for explanations in the app and the model card; rendered by mpr_ml.feature_text.
+    columns:
+      - name: feature
+        data_tests: [unique, not_null]
+      - name: format
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [text, flag, count, money, ratio, number, share, pct, change, z, pctl]
+      - name: sentence
+        data_tests: [not_null]
+
   - name: specialty_map
     description: >
       CMS provider type (Rndrng_Prvdr_Type) to a standardized specialty and a coarse group

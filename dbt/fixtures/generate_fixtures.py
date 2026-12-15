@@ -221,7 +221,40 @@ def main() -> None:
             DRUG_SPRSN_IND="*",
             MED_SPRSN_IND="#",
         ),
+        # 2024 for the same provider: its label window (2025-2026) is not complete yet
+        cms_row("1000000003", 2024, "2026-05-21", RNDRNG_PRVDR_TYPE="Allergy/ Immunology"),
     ]
+    # A peer group: internists in IL, 2021-2023, with one high biller (1000000015), plus:
+    #   1000000004  matched by the registry to SAMPLE ALEX (fraud, 2023): uncertain, not a label
+    #   1000000006  LEIE NPI, license action in 2021: prior exclusion, dropped from 2021 on
+    #   1000000007  LEIE NPI, license action in 2023: only a non-fraud exclusion in the window
+    peers = {
+        "1000000004": (150, 600, 60000),
+        "1000000006": (200, 900, 80000),
+        "1000000007": (170, 700, 65000),
+        "1000000010": (160, 650, 62000),
+        "1000000011": (220, 1000, 90000),
+        "1000000015": (240, 4800, 400000),
+    }
+    for npi, (benes, services, paid) in peers.items():
+        for i, year in enumerate((2021, 2022, 2023)):
+            growth = 1 + 0.1 * i if npi == "1000000015" else 1.0
+            cms.append(
+                cms_row(
+                    npi,
+                    year,
+                    "2025-09-09" if year == 2023 else "2025-03-26",
+                    TOT_BENES=str(benes),
+                    TOT_SRVCS=str(round(services * growth, 1)),
+                    TOT_MDCR_PYMT_AMT=str(round(paid * growth, 2)),
+                    TOT_MDCR_STDZD_AMT=str(round(paid * growth * 0.97, 2)),
+                    TOT_MDCR_ALOWD_AMT=str(round(paid * growth * 1.25, 2)),
+                    TOT_SBMTD_CHRG=str(round(paid * growth * 3.1, 2)),
+                    BENE_DUAL_CNT=str(benes // 5),
+                    BENE_NDUAL_CNT=str(benes - benes // 5),
+                    BENE_CC_PH_DIABETES_V2_PCT="27",
+                )
+            )
     write("cms_by_provider", cms)
 
     snapshot_meta = {
@@ -287,9 +320,40 @@ def main() -> None:
         EXCLTYPE="1128b7",
         EXCLDATE="20230118",
     )
+    prior_license_action = leie_row(
+        LASTNAME="EARLIER",
+        FIRSTNAME="MORGAN",
+        GENERAL="PHYSICIAN (MD, DO)",
+        SPECIALTY="INTERNAL MEDICINE",
+        NPI="1000000006",
+        DOB="19720202",
+        STATE="IL",
+        EXCLTYPE="1128b4",
+        EXCLDATE="20210601",
+    )
+    window_license_action = leie_row(
+        LASTNAME="LATER",
+        FIRSTNAME="JORDAN",
+        GENERAL="PHYSICIAN (MD, DO)",
+        SPECIALTY="INTERNAL MEDICINE",
+        NPI="1000000007",
+        DOB="19740303",
+        STATE="IL",
+        EXCLTYPE="1128b4",
+        EXCLDATE="20230315",
+    )
     snapshot = [
         {**r, **snapshot_meta}
-        for r in (fraud_no_npi, fraud_with_npi, license_action, duplicate_a, duplicate_b, entity)
+        for r in (
+            fraud_no_npi,
+            fraud_with_npi,
+            license_action,
+            duplicate_a,
+            duplicate_b,
+            entity,
+            prior_license_action,
+            window_license_action,
+        )
     ]
     write("leie_snapshots", snapshot)
 

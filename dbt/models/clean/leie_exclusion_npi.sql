@@ -3,8 +3,10 @@
 --   npi_source = 'leie'      LEIE gives the NPI itself (authoritative).
 --   npi_source = 'registry'  matched by name + state through the NPI Registry API (npi_matching).
 --
--- Only LEIE NPIs and high-confidence registry matches may create labels (label_eligible).
--- Medium and low matches are kept for review, never for labels.
+-- Only NPIs that LEIE gives itself may create labels (label_eligible). Owner's decision at the M2
+-- checkpoint: the impostor test showed that even 'high' registry matches are often a different
+-- person with the same name, because most excluded people without an LEIE NPI never had one.
+-- Registry matches (any confidence) mark the provider-year as uncertain instead (see labels).
 
 with exclusions as (
     select * from {{ ref('leie_exclusions') }}
@@ -46,8 +48,7 @@ select
         when m.exclusion_id is null then 'not_searched'
         else m.confidence
     end                                                 as match_confidence,
-    coalesce(e.npi is not null or (m.confidence = 'high' and m.matched_npi is not null), false)
-                                                        as label_eligible,
+    e.npi is not null                                   as label_eligible,
     m.strategy                                          as match_strategy,
     m.candidates_returned,
     m.name_matches,

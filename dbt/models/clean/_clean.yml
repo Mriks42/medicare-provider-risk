@@ -106,14 +106,15 @@ models:
     description: >
       One row per LEIE exclusion with the attributed NPI: LEIE's own NPI when present, otherwise
       the NPI Registry match from the npi_matching asset with its confidence. label_eligible is
-      true only for LEIE NPIs and high-confidence matches.
+      true only for NPIs LEIE gives itself (owner's decision at the M2 checkpoint); registry
+      matches of any confidence only mark provider-years as uncertain.
     data_tests:
       - expression_is_true:
           arguments:
             expression: "not label_eligible or npi is not null"
       - expression_is_true:
           arguments:
-            expression: "not label_eligible or match_confidence in ('leie', 'high')"
+            expression: "label_eligible = coalesce(npi_source = 'leie', false)"
     columns:
       - name: exclusion_id
         # One row per leie_exclusions row by construction (left join from it), so no

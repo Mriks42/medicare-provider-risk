@@ -1,0 +1,90 @@
+feature,feature_group,label,format,sentence,description
+is_individual,context,Individual provider,flag,Individual provider (not an organization): {value}.,CMS entity code I (individual) vs O (organization).
+specialty,context,Specialty,text,Specialty: {value}.,Standardized CMS provider type (seeds/specialty_map.csv).
+specialty_group,context,Specialty group,text,Specialty group: {value}.,"physician, practitioner, supplier or unknown."
+state,context,State,text,Practice state: {value}.,State or territory of the practice address.
+state_kind,context,Location type,text,Location type: {value}.,"state, territory, military, unknown or foreign."
+ruca_class,context,Urban/rural,text,Practice area: {value}.,"From the RUCA code of the practice ZIP: urban (1-3), micropolitan (4-6), small_town (7-9), rural (10)."
+medicare_participating,context,Medicare participating,flag,Participating provider (accepts Medicare assignment): {value}.,Rndrng_Prvdr_Mdcr_Prtcptg_Ind.
+benes,volume,Beneficiaries,count,Treated {value} Medicare beneficiaries in {year}.,Distinct beneficiaries served (CMS suppresses providers with fewer than 11).
+services,volume,Services,count,Billed {value} services in {year}.,Total services billed.
+hcpcs_codes,volume,Distinct codes,count,Billed {value} distinct procedure codes.,Distinct HCPCS codes billed.
+submitted_charges,payments,Submitted charges,money,Submitted {value} in charges to Medicare.,Total submitted charges.
+allowed_amount,payments,Allowed amount,money,Medicare allowed {value}.,Total Medicare allowed amount.
+payment_amount,payments,Medicare payment,money,Medicare paid {value} in {year}.,Total Medicare payment.
+standardized_amount,payments,Standardized payment,money,Medicare paid {value} after removing geographic price differences.,Total Medicare standardized payment.
+services_per_bene,intensity,Services per beneficiary,ratio,Billed {value} services per beneficiary.,services / beneficiaries.
+pay_per_bene,intensity,Payment per beneficiary,money,Medicare paid {value} per beneficiary.,payment / beneficiaries.
+std_pay_per_bene,intensity,Standardized payment per beneficiary,money,Medicare paid {value} per beneficiary after removing geographic price differences.,standardized payment / beneficiaries.
+pay_per_service,intensity,Payment per service,money,Medicare paid {value} per service.,payment / services.
+services_per_code,intensity,Services per code,ratio,Billed each procedure code {value} times on average.,services / distinct HCPCS codes; high values mean billing concentrated on few codes.
+charge_to_allowed,payments,Charge-to-allowed ratio,ratio,Charged {value} times what Medicare allowed.,submitted charges / allowed amount.
+drug_service_share,mix,Drug share of services,share,{value} of services were drugs.,drug services / services; NULL when CMS suppresses drug totals.
+drug_pay_share,mix,Drug share of payment,share,{value} of Medicare payment was for drugs.,drug payment / payment; NULL when suppressed.
+bene_avg_age,mix,Beneficiary average age,number,Beneficiaries were {value} years old on average.,Average beneficiary age.
+bene_avg_risk_score,mix,Beneficiary risk score,number,Beneficiaries' average risk score was {value} (1.0 is about the Medicare average).,Average HCC risk score; higher means sicker patients.
+dual_share,mix,Dual-eligible share,share,{value} of beneficiaries were also on Medicaid.,dual / (dual + non-dual); NULL when suppressed.
+female_share,mix,Female share,share,{value} of beneficiaries were women.,female / (female + male); NULL when suppressed.
+under_65_share,mix,Under-65 share,share,{value} of beneficiaries were under 65 (eligible through disability).,beneficiaries under 65 / beneficiaries.
+over_84_share,mix,Over-84 share,share,{value} of beneficiaries were over 84.,beneficiaries over 84 / beneficiaries.
+bene_cc_bh_adhd_othcd_pct,chronic_conditions,Share with ADHD or other conduct disorders,pct,{value} of beneficiaries had ADHD or other conduct disorders.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_bh_alcohol_drug_pct,chronic_conditions,Share with an alcohol or drug use disorder,pct,{value} of beneficiaries had an alcohol or drug use disorder.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_bh_tobacco_pct,chronic_conditions,Share with tobacco use,pct,{value} of beneficiaries had tobacco use.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_bh_alz_nonalzdem_pct,chronic_conditions,Share with Alzheimer's or other dementia,pct,{value} of beneficiaries had Alzheimer's or other dementia.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_bh_anxiety_pct,chronic_conditions,Share with anxiety,pct,{value} of beneficiaries had anxiety.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_bh_bipolar_pct,chronic_conditions,Share with bipolar disorder,pct,{value} of beneficiaries had bipolar disorder.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_bh_mood_pct,chronic_conditions,Share with a mood disorder,pct,{value} of beneficiaries had a mood disorder.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_bh_depress_pct,chronic_conditions,Share with depression,pct,{value} of beneficiaries had depression.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_bh_pd_pct,chronic_conditions,Share with a personality disorder,pct,{value} of beneficiaries had a personality disorder.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_bh_ptsd_pct,chronic_conditions,Share with PTSD,pct,{value} of beneficiaries had PTSD.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_bh_schizo_othpsy_pct,chronic_conditions,Share with schizophrenia or another psychotic disorder,pct,{value} of beneficiaries had schizophrenia or another psychotic disorder.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_ph_asthma_pct,chronic_conditions,Share with asthma,pct,{value} of beneficiaries had asthma.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_ph_afib_pct,chronic_conditions,Share with atrial fibrillation,pct,{value} of beneficiaries had atrial fibrillation.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_ph_cancer6_pct,chronic_conditions,Share with one of six common cancers,pct,{value} of beneficiaries had one of six common cancers.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_ph_ckd_pct,chronic_conditions,Share with chronic kidney disease,pct,{value} of beneficiaries had chronic kidney disease.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_ph_copd_pct,chronic_conditions,Share with COPD,pct,{value} of beneficiaries had COPD.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_ph_diabetes_pct,chronic_conditions,Share with diabetes,pct,{value} of beneficiaries had diabetes.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_ph_hf_nonihd_pct,chronic_conditions,Share with heart failure,pct,{value} of beneficiaries had heart failure.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_ph_hyperlipidemia_pct,chronic_conditions,Share with high cholesterol,pct,{value} of beneficiaries had high cholesterol.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_ph_hypertension_pct,chronic_conditions,Share with high blood pressure,pct,{value} of beneficiaries had high blood pressure.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_ph_ischemicheart_pct,chronic_conditions,Share with ischemic heart disease,pct,{value} of beneficiaries had ischemic heart disease.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_ph_osteoporosis_pct,chronic_conditions,Share with osteoporosis,pct,{value} of beneficiaries had osteoporosis.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_ph_parkinson_pct,chronic_conditions,Share with Parkinson's disease,pct,{value} of beneficiaries had Parkinson's disease.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_ph_arthritis_pct,chronic_conditions,Share with arthritis,pct,{value} of beneficiaries had arthritis.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+bene_cc_ph_stroke_tia_pct,chronic_conditions,Share with a stroke or TIA,pct,{value} of beneficiaries had a stroke or TIA.,CMS chronic-condition percentage (2017 on; NULL when suppressed or before 2017).
+years_billed_to_date,history,Years billed,count,Appears in {value} loaded billing years up to {year}.,Count of loaded years <= t in which the NPI billed (grows as more years are loaded).
+has_prior_year,history,Billed the year before,flag,Also billed Medicare the year before: {value}.,The NPI has a row for year t-1.
+benes_yoy,change,Beneficiaries change,change,Beneficiaries were {direction} {abs} from the year before.,(benes_t - benes_t-1) / benes_t-1.
+services_yoy,change,Services change,change,Services were {direction} {abs} from the year before.,(services_t - services_t-1) / services_t-1.
+payment_yoy,change,Payment change,change,Medicare payment was {direction} {abs} from the year before.,(payment_t - payment_t-1) / payment_t-1.
+pay_per_bene_yoy,change,Payment per beneficiary change,change,Payment per beneficiary was {direction} {abs} from the year before.,Change in payment per beneficiary from t-1.
+services_per_bene_yoy,change,Services per beneficiary change,change,Services per beneficiary were {direction} {abs} from the year before.,Change in services per beneficiary from t-1.
+n_peers_spec_state,peers,Peers in specialty and state,count,Compared with {value} {specialty} providers in {state}.,Providers with the same specialty and state in year t.
+n_peers_spec,peers,Peers in specialty nationally,count,Compared with {value} {specialty} providers nationally.,Providers with the same specialty in year t.
+pay_per_bene_z_spec_state,peers,Payment per beneficiary vs specialty peers in state (z),z,Payment per beneficiary was {abs} standard deviations {direction} the average for {specialty} providers in {state}.,z-score of ln(pay_per_bene + 1) within year x specialty x state; NULL with fewer than peer_min_n peers.
+pay_per_bene_z_spec,peers,Payment per beneficiary vs specialty peers nationally (z),z,Payment per beneficiary was {abs} standard deviations {direction} the national average for {specialty} providers.,z-score of ln(pay_per_bene + 1) within year x specialty.
+pay_per_bene_pctl_spec,peers,Payment per beneficiary percentile in specialty,pctl,Payment per beneficiary was higher than {value} of {specialty} providers nationally.,"Percent rank of pay_per_bene within year x specialty (0 = lowest, 1 = highest)."
+std_pay_per_bene_z_spec_state,peers,Standardized payment per beneficiary vs specialty peers in state (z),z,Standardized payment per beneficiary was {abs} standard deviations {direction} the average for {specialty} providers in {state}.,z-score of ln(std_pay_per_bene + 1) within year x specialty x state; NULL with fewer than peer_min_n peers.
+std_pay_per_bene_z_spec,peers,Standardized payment per beneficiary vs specialty peers nationally (z),z,Standardized payment per beneficiary was {abs} standard deviations {direction} the national average for {specialty} providers.,z-score of ln(std_pay_per_bene + 1) within year x specialty.
+std_pay_per_bene_pctl_spec,peers,Standardized payment per beneficiary percentile in specialty,pctl,Standardized payment per beneficiary was higher than {value} of {specialty} providers nationally.,"Percent rank of std_pay_per_bene within year x specialty (0 = lowest, 1 = highest)."
+services_per_bene_z_spec_state,peers,Services per beneficiary vs specialty peers in state (z),z,Services per beneficiary was {abs} standard deviations {direction} the average for {specialty} providers in {state}.,z-score of ln(services_per_bene + 1) within year x specialty x state; NULL with fewer than peer_min_n peers.
+services_per_bene_z_spec,peers,Services per beneficiary vs specialty peers nationally (z),z,Services per beneficiary was {abs} standard deviations {direction} the national average for {specialty} providers.,z-score of ln(services_per_bene + 1) within year x specialty.
+services_per_bene_pctl_spec,peers,Services per beneficiary percentile in specialty,pctl,Services per beneficiary was higher than {value} of {specialty} providers nationally.,"Percent rank of services_per_bene within year x specialty (0 = lowest, 1 = highest)."
+pay_per_service_z_spec_state,peers,Payment per service vs specialty peers in state (z),z,Payment per service was {abs} standard deviations {direction} the average for {specialty} providers in {state}.,z-score of ln(pay_per_service + 1) within year x specialty x state; NULL with fewer than peer_min_n peers.
+pay_per_service_z_spec,peers,Payment per service vs specialty peers nationally (z),z,Payment per service was {abs} standard deviations {direction} the national average for {specialty} providers.,z-score of ln(pay_per_service + 1) within year x specialty.
+pay_per_service_pctl_spec,peers,Payment per service percentile in specialty,pctl,Payment per service was higher than {value} of {specialty} providers nationally.,"Percent rank of pay_per_service within year x specialty (0 = lowest, 1 = highest)."
+services_per_code_z_spec_state,peers,Services per procedure code vs specialty peers in state (z),z,Services per procedure code was {abs} standard deviations {direction} the average for {specialty} providers in {state}.,z-score of ln(services_per_code + 1) within year x specialty x state; NULL with fewer than peer_min_n peers.
+services_per_code_z_spec,peers,Services per procedure code vs specialty peers nationally (z),z,Services per procedure code was {abs} standard deviations {direction} the national average for {specialty} providers.,z-score of ln(services_per_code + 1) within year x specialty.
+services_per_code_pctl_spec,peers,Services per procedure code percentile in specialty,pctl,Services per procedure code was higher than {value} of {specialty} providers nationally.,"Percent rank of services_per_code within year x specialty (0 = lowest, 1 = highest)."
+charge_to_allowed_z_spec_state,peers,The charge-to-allowed ratio vs specialty peers in state (z),z,The charge-to-allowed ratio was {abs} standard deviations {direction} the average for {specialty} providers in {state}.,z-score of ln(charge_to_allowed + 1) within year x specialty x state; NULL with fewer than peer_min_n peers.
+charge_to_allowed_z_spec,peers,The charge-to-allowed ratio vs specialty peers nationally (z),z,The charge-to-allowed ratio was {abs} standard deviations {direction} the national average for {specialty} providers.,z-score of ln(charge_to_allowed + 1) within year x specialty.
+charge_to_allowed_pctl_spec,peers,The charge-to-allowed ratio percentile in specialty,pctl,The charge-to-allowed ratio was higher than {value} of {specialty} providers nationally.,"Percent rank of charge_to_allowed within year x specialty (0 = lowest, 1 = highest)."
+payment_amount_z_spec_state,peers,Total Medicare payment vs specialty peers in state (z),z,Total Medicare payment was {abs} standard deviations {direction} the average for {specialty} providers in {state}.,z-score of ln(payment_amount + 1) within year x specialty x state; NULL with fewer than peer_min_n peers.
+payment_amount_z_spec,peers,Total Medicare payment vs specialty peers nationally (z),z,Total Medicare payment was {abs} standard deviations {direction} the national average for {specialty} providers.,z-score of ln(payment_amount + 1) within year x specialty.
+payment_amount_pctl_spec,peers,Total Medicare payment percentile in specialty,pctl,Total Medicare payment was higher than {value} of {specialty} providers nationally.,"Percent rank of payment_amount within year x specialty (0 = lowest, 1 = highest)."
+benes_z_spec_state,peers,The number of beneficiaries vs specialty peers in state (z),z,The number of beneficiaries was {abs} standard deviations {direction} the average for {specialty} providers in {state}.,z-score of ln(benes + 1) within year x specialty x state; NULL with fewer than peer_min_n peers.
+benes_z_spec,peers,The number of beneficiaries vs specialty peers nationally (z),z,The number of beneficiaries was {abs} standard deviations {direction} the national average for {specialty} providers.,z-score of ln(benes + 1) within year x specialty.
+benes_pctl_spec,peers,The number of beneficiaries percentile in specialty,pctl,The number of beneficiaries was higher than {value} of {specialty} providers nationally.,"Percent rank of benes within year x specialty (0 = lowest, 1 = highest)."
+bene_avg_risk_score_z_spec_state,peers,The beneficiaries' risk score vs specialty peers in state (z),z,The beneficiaries' risk score was {abs} standard deviations {direction} the average for {specialty} providers in {state}.,z-score of ln(bene_avg_risk_score + 1) within year x specialty x state; NULL with fewer than peer_min_n peers.
+bene_avg_risk_score_z_spec,peers,The beneficiaries' risk score vs specialty peers nationally (z),z,The beneficiaries' risk score was {abs} standard deviations {direction} the national average for {specialty} providers.,z-score of ln(bene_avg_risk_score + 1) within year x specialty.
+bene_avg_risk_score_pctl_spec,peers,The beneficiaries' risk score percentile in specialty,pctl,The beneficiaries' risk score was higher than {value} of {specialty} providers nationally.,"Percent rank of bene_avg_risk_score within year x specialty (0 = lowest, 1 = highest)."

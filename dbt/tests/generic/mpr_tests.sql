@@ -37,6 +37,15 @@ where n < {{ min_rows }} or n > {{ max_rows }}
 {% endtest %}
 
 
+{# Same number of rows as another model (e.g. one feature row per provider-year). #}
+{% test equal_row_count(model, compare_model) %}
+select a.n as model_rows, b.n as compare_rows
+from (select count(*) as n from {{ model }}) a
+cross join (select count(*) as n from {{ compare_model }}) b
+where a.n <> b.n
+{% endtest %}
+
+
 {# A boolean expression holds for every row. #}
 {% test expression_is_true(model, expression) %}
 select * from {{ model }} where not ({{ expression }})

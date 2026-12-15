@@ -17,6 +17,20 @@
 {%- endmacro %}
 
 
+{# A DATE from integer year, month and day expressions. #}
+{% macro make_date(year, month, day) -%}
+    {{ return(adapter.dispatch('make_date', 'mpr')(year, month, day)) }}
+{%- endmacro %}
+
+{% macro snowflake__make_date(year, month, day) -%}
+    date_from_parts({{ year }}, {{ month }}, {{ day }})
+{%- endmacro %}
+
+{% macro default__make_date(year, month, day) -%}
+    make_date(cast({{ year }} as integer), cast({{ month }} as integer), cast({{ day }} as integer))
+{%- endmacro %}
+
+
 {# True when the whole string matches the regular expression. #}
 {% macro regex_full_match(expr, pattern) -%}
     {{ return(adapter.dispatch('regex_full_match', 'mpr')(expr, pattern)) }}

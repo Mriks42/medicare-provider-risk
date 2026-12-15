@@ -18,6 +18,8 @@ vars:
   # CI runs on tiny fixtures, so the range opens up there.
   provider_year_min_rows: "{{ 900000 if target.type == 'snowflake' else 1 }}"
   provider_year_max_rows: "{{ 1400000 if target.type == 'snowflake' else 100 }}"
+  # Minimum providers in a peer group (same year and specialty, optionally state) for a z-score.
+  peer_min_n: "{{ 10 if target.type == 'snowflake' else 3 }}"
 
 models:
   mpr:
@@ -27,6 +29,9 @@ models:
       +materialized: view
     clean:
       +schema: CLEAN
+      +materialized: table
+    features:
+      +schema: FEATURES
       +materialized: table
 
 seeds:
