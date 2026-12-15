@@ -20,6 +20,9 @@ vars:
   provider_year_max_rows: "{{ 1400000 if target.type == 'snowflake' else 100 }}"
   # Minimum providers in a peer group (same year and specialty, optionally state) for a z-score.
   peer_min_n: "{{ 10 if target.type == 'snowflake' else 3 }}"
+  # Leakage test cutoffs (JSON list). Empty = every year except the latest (CI). On Snowflake: the
+  # first trainable year, a middle year and the validation year.
+  leakage_test_years: "{{ '[2014, 2018, 2022]' if target.type == 'snowflake' else '[]' }}"
 
 models:
   mpr:

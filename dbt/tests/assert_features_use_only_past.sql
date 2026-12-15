@@ -18,7 +18,14 @@
     {%- set years = result.columns[0].values() | list -%}
     {%- set columns = adapter.get_columns_in_relation(ref('provider_year_features')) -%}
 {%- endif -%}
-{%- set cutoffs = years[:-1] -%}
+{#- On Snowflake a few representative cutoffs keep the cost down (each rebuild reprocesses all
+    earlier years); CI on fixtures checks every year. var('leakage_test_years') is a JSON list. -#}
+{%- set requested = var('leakage_test_years', '[]') -%}
+{%- if requested is string -%}{%- set requested = fromjson(requested) -%}{%- endif -%}
+{%- set cutoffs = [] -%}
+{%- for y in years[:-1] if (requested | length == 0) or (y | int) in requested -%}
+    {%- do cutoffs.append(y) -%}
+{%- endfor -%}
 
 {%- if cutoffs | length == 0 %}
 select 1 as nothing_to_check where 1 = 0
