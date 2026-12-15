@@ -3,7 +3,10 @@ from __future__ import annotations
 import pytest
 
 from mpr_pipeline.snowflake_load import (
+    EXTERNAL_RAW_STAGE,
     build_copy_sql,
+    build_put_sql,
+    build_remove_sql,
     ensure_raw_table,
     rows_loaded,
     sf_ident,
@@ -41,12 +44,29 @@ def test_identifiers_and_literals():
 
 
 def test_stage_location():
-    assert stage_location("raw/leie/release=2026-12-10/UPDATED.parquet") == (
-        "@MPR.RAW.S3_RAW_STAGE/leie/release=2026-12-10/",
+    key = "raw/leie/release=2026-12-10/UPDATED.parquet"
+    assert stage_location(key) == (
+        "@MPR.RAW.LANDING_STAGE/leie/release=2026-12-10/",
         "UPDATED.parquet",
+    )
+    assert (
+        stage_location(key, EXTERNAL_RAW_STAGE)[0]
+        == "@MPR.RAW.S3_RAW_STAGE/leie/release=2026-12-10/"
     )
     with pytest.raises(ValueError):
         stage_location("serving/x.parquet")
+
+
+def test_put_and_remove_target_the_same_staged_file():
+    key = "raw/cms_by_provider/year=2023/release=2025-09-09/data.parquet"
+    assert build_put_sql(key) == (
+        "PUT 'file://data.parquet' "
+        "'@MPR.RAW.LANDING_STAGE/cms_by_provider/year=2023/release=2025-09-09/' "
+        "AUTO_COMPRESS = FALSE OVERWRITE = TRUE"
+    )
+    assert build_remove_sql(key) == (
+        "REMOVE '@MPR.RAW.LANDING_STAGE/cms_by_provider/year=2023/release=2025-09-09/data.parquet'"
+    )
 
 
 def test_copy_sql_maps_columns_and_lineage():
@@ -64,7 +84,7 @@ def test_copy_sql_maps_columns_and_lineage():
     )
     assert '$1:"Rndrng_NPI"::VARCHAR' in sql
     assert "2023, '2025-09-09', 'https://data.cms.gov/x.csv', METADATA$FILENAME" in sql
-    assert "FROM @MPR.RAW.S3_RAW_STAGE/cms_by_provider/year=2023/release=2025-09-09/)" in sql
+    assert "FROM @MPR.RAW.LANDING_STAGE/cms_by_provider/year=2023/release=2025-09-09/)" in sql
     assert "FILES = ('data.parquet')" in sql
     assert "ON_ERROR = ABORT_STATEMENT" in sql
 

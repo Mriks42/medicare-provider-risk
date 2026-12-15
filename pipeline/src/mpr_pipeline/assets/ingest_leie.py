@@ -234,13 +234,15 @@ def leie_files(
     ),
 )
 def leie_raw_tables(
-    context: dg.AssetExecutionContext, snowflake: SnowflakeResource
+    context: dg.AssetExecutionContext, storage: StorageResource, snowflake: SnowflakeResource
 ) -> dg.MaterializeResult:
     manifest = SnowflakeManifestStore(snowflake.get_connection)
+    store = storage.get()
     snapshots = load_pending(
         context,
         snowflake,
         manifest,
+        store,
         source=LEIE_SOURCE,
         table=LEIE_TABLE,
         extra_columns={"_RELEASE": "VARCHAR", "_LABEL": "VARCHAR", "_COVERS_THROUGH": "DATE"},
@@ -254,6 +256,7 @@ def leie_raw_tables(
         context,
         snowflake,
         manifest,
+        store,
         source=SUPPLEMENT_SOURCE,
         table=SUPPLEMENT_TABLE,
         extra_columns={"_MONTH": "VARCHAR", "_KIND": "VARCHAR", "_RELEASE": "VARCHAR"},

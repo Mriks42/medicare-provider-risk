@@ -1,7 +1,13 @@
-"""Shared step: COPY every stored-but-not-loaded file of a source into its RAW table and verify row counts."""
+"""Shared step: load every stored-but-not-loaded file of a source into its RAW table, verifying row counts.
+
+Per file: read the Parquet from the lake -> PUT into the Snowflake internal landing stage (from
+memory, nothing on local disk) -> COPY INTO the RAW table -> REMOVE the staged copy. See
+snowflake_load.py for why an internal stage is used.
+"""
 
 from __future__ import annotations
 
+import io
 import time
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -9,10 +15,14 @@ from typing import Any
 import dagster as dg
 from dagster_snowflake import SnowflakeResource
 
+from mpr_common.storage import Storage
 from mpr_pipeline.manifest import ManifestEntry, ManifestStore, Status, now_utc
 from mpr_pipeline.snowflake_load import (
     RAW_PREFIX,
     build_copy_sql,
+    build_put_sql,
+    build_remove_sql,
+    ensure_landing_stage,
     ensure_raw_table,
     rows_loaded,
     sql_literal,
@@ -23,6 +33,7 @@ def load_pending(
     context: dg.AssetExecutionContext,
     snowflake: SnowflakeResource,
     manifest: ManifestStore,
+    store: Storage,
     *,
     source: str,
     table: str,
@@ -38,6 +49,7 @@ def load_pending(
         cur = conn.cursor()
         tag = f"mpr:{context.run_id}:{context.asset_key.to_user_string()}"
         cur.execute(f"ALTER SESSION SET QUERY_TAG = {sql_literal(tag)}")
+        ensure_landing_stage(cur)
         for entry in pending:
             key = entry.details["storage_key"]
             columns = entry.details["columns"]
@@ -45,6 +57,9 @@ def load_pending(
             if added:
                 context.log.info(f"{table}: added columns {added}")
             started = time.monotonic()
+            data = store.read_bytes(key)
+            cur.execute(build_put_sql(key), file_stream=io.BytesIO(data))
+            put_seconds = round(time.monotonic() - started, 1)
             cur.execute(
                 build_copy_sql(
                     table,
@@ -63,6 +78,7 @@ def load_pending(
                 )
                 row = cur.fetchone()
                 loaded = int(row[0]) if row else 0
+            cur.execute(build_remove_sql(key))
             seconds = round(time.monotonic() - started, 1)
             if entry.rows_source is not None and loaded != entry.rows_source:
                 raise dg.Failure(
@@ -76,12 +92,20 @@ def load_pending(
             entry.loaded_at = now_utc()
             entry.target_table = table
             entry.details["load_seconds"] = seconds
+            entry.details["put_seconds"] = put_seconds
             manifest.upsert(entry)
             context.log.info(
-                f"{source} {entry.item} ({entry.release}): {loaded:,} rows in {seconds}s"
+                f"{source} {entry.item} ({entry.release}): {loaded:,} rows in {seconds}s "
+                f"(upload {put_seconds}s, {len(data) / 1e6:.0f} MB)"
             )
             results.append(
-                {"item": entry.item, "release": entry.release, "rows": loaded, "seconds": seconds}
+                {
+                    "item": entry.item,
+                    "release": entry.release,
+                    "rows": loaded,
+                    "mb": round(len(data) / 1e6, 1),
+                    "seconds": seconds,
+                }
             )
     return results
 

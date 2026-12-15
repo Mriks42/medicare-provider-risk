@@ -182,13 +182,15 @@ def cms_by_provider_files(
     description="COPY INTO MPR.RAW.CMS_BY_PROVIDER from the raw zone, with row counts verified.",
 )
 def cms_by_provider_raw_table(
-    context: dg.AssetExecutionContext, snowflake: SnowflakeResource
+    context: dg.AssetExecutionContext, storage: StorageResource, snowflake: SnowflakeResource
 ) -> dg.MaterializeResult:
     manifest = SnowflakeManifestStore(snowflake.get_connection)
+    store = storage.get()
     results = load_pending(
         context,
         snowflake,
         manifest,
+        store,
         source=CMS_SOURCE,
         table=CMS_TABLE,
         extra_columns={"DATA_YEAR": "NUMBER(4,0)", "_RELEASE": "VARCHAR"},
