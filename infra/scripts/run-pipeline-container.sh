@@ -22,6 +22,9 @@ set +a
 SNOWFLAKE_PIPELINE_PRIVATE_KEY="$(cat "${SNOWFLAKE_PIPELINE_PRIVATE_KEY_PATH:-./keys/mpr_pipeline_svc.p8}")"
 export SNOWFLAKE_PIPELINE_PRIVATE_KEY
 eval "$(aws configure export-credentials --profile "${AWS_PROFILE:-mpr-pipeline}" --format env)"
+# These are cached role-chain credentials (at most 1 hour). A run that outlives them fails with
+# ExpiredToken; ECS refreshes task-role credentials itself, so this only affects local runs.
+echo "AWS credentials for the container expire at ${AWS_CREDENTIAL_EXPIRATION:-unknown}" >&2
 
 pg_args=()
 if docker compose --env-file .env -f infra/docker-compose.yml ps --status running postgres 2>/dev/null | grep -q postgres; then

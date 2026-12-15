@@ -1,7 +1,7 @@
 # M5: the pipeline as an ECS Fargate task, started monthly by EventBridge.
 #
-# Nothing here is billed while idle. A run costs Fargate time (ARM64, 2 vCPU / 8 GB by default:
-# about $0.09 per hour) plus a public IPv4 address for the task's lifetime ($0.005 per hour).
+# Nothing here is billed while idle. A run costs Fargate time (ARM64, 2 vCPU / 12 GB by default:
+# about $0.11 per hour) plus a public IPv4 address for the task's lifetime ($0.005 per hour).
 #
 #   - ECS cluster (no Container Insights: it is billed per metric)
 #   - CloudWatch log group, 30-day retention

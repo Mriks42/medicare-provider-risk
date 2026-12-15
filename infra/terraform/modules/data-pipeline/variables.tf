@@ -81,9 +81,9 @@ variable "task_cpu" {
 }
 
 variable "task_memory" {
-  description = "Fargate task memory (MiB). Scoring a year holds about 1.3 M provider-years in memory."
+  description = "Fargate task memory (MiB). Scoring 2022-2024 peaked at 6.1 GB in the container test."
   type        = number
-  default     = 8192
+  default     = 12288
 }
 
 variable "log_retention_days" {

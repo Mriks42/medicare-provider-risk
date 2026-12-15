@@ -1,6 +1,6 @@
 # Status and handoff
 
-Last updated: 2026-12-15, at the M4 checkpoint. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
+Last updated: 2026-12-15, during M5: everything is built and tested locally; the Terraform plan is waiting for the owner's OK. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
 
 ## Milestones
 
@@ -10,8 +10,9 @@ Last updated: 2026-12-15, at the M4 checkpoint. Read this first when you resume.
 | M1: data foundation + dev-scope ingest | Done | `m1-data-foundation`, which contains M0 |
 | M2: dbt clean layer, LEIE→NPI matching, exclusion filter | Done; both decisions taken (see "M2 results") | `m2-clean-and-matching`, which contains M1 |
 | M3: features and labels | Done; decisions taken (see "M3 results") | `m3-features-labels`, which contains M2 |
-| M4: all years, models, evaluation | **Done; report delivered, waiting for the owner's go-ahead (see "M4 results")** | `m4-models`, which contains M3 |
-| M5–M8 | Not started | |
+| M4: all years, models, evaluation | Done; owner said go for M5 | `m4-models`, which contains M3 |
+| M5: scoring, monitoring, export, schedule, Fargate | **In progress: built and tested locally (incl. the container); Terraform plan shown, waiting for the OK to apply and run once in AWS (see "M5 progress")** | `m5-production`, which contains M4 |
+| M6–M8 | Not started | |
 
 Branches are local only. Nothing is pushed: the owner's rule is "don't push". Nothing has been merged to `main` yet either; ask the owner before merging.
 
@@ -27,6 +28,9 @@ Branches are local only. Nothing is pushed: the owner's rule is "don't push". No
   - Secrets `mpr-dev/snowflake/pipeline-private-key` and `mpr-dev/snowflake/agent-private-key`, values set with the CLI
   - budget `mpr-dev-monthly` at $25
 - Nothing hourly-billed exists. The estimated running cost is about $1/month.
+- M5 (not applied yet): `make tf-plan PIPELINE_TAG=8291740e7177` plans 33 new resources (network, ECS cluster + task definition, EventBridge schedule, alerts). See "M5 progress".
+- `s3://<lake>/mlflow/tracking/mlflow.db`: copy of the MLflow tracking DB that the Fargate task reads (`make mlflow-push`).
+- `s3://<lake>/serving/<export_id>/`: Parquet exports of the serving tables (about 1.7 GB each, mostly `provider_years`), and `serving/latest.json`.
 
 **Snowflake** (Enterprise trial with $400 of credits, ending about 2027-01-28; region AWS_US_EAST_2):
 - **setup.sql Part A has been run**:
@@ -64,6 +68,10 @@ Branches are local only. Nothing is pushed: the owner's rule is "don't push". No
   | views `STG_*` | | staging |
 - M4: RAW holds all 12 CMS years (13,528,933 rows); `ML.TRAINING_SET` holds the last training sample; MLflow tracking in `mlruns/mlflow.db` (local) with artifacts in `s3://<lake>/mlflow/`; model `mpr-fraud-risk@champion` (version 2).
 - Built in M3 (schema FEATURES): `PROVIDER_YEAR_LABELS` and `PROVIDER_YEAR_FEATURES` (3,688,390 rows each), seed `CLEAN.FEATURE_CATALOG` (89 features).
+- Built in M5:
+  - `ML.SCORES` (3,786,375 rows: 2022, 2023, 2024 from scoring run `93efcf39…`), `ML.SCORE_RUNS`, `ML.MODELS`
+  - `OPS.FEATURE_DRIFT`, `OPS.SOURCE_FRESHNESS`, `OPS.LIVE_CHECK_PROVIDERS`, `OPS.DBT_RESULTS`, `OPS.PIPELINE_RUNS`
+  - `SERVING`: tables `PROVIDER_RISK` (1,296,739), `PROVIDER_SCORES` (3,786,375), `PROVIDER_YEARS` (11,667,791), `PEER_GROUPS` (5,089); views `MODEL_INFO`, `DATA_FRESHNESS`, `PIPELINE_RUNS`, `DBT_RESULTS`, `LIVE_CHECK`, `LIVE_CHECK_PROVIDERS`, `FEATURE_DRIFT`
 - Credits used: about 0.45 through M1, about 1.3 in M2 (most of it from flushing the API cache every 200 answers during the 90-minute matching run; now every 2,500), about 0.2 in M3, about 0.3 in M4. Total about 3.2 of the trial.
 
 **Local machine** (macOS, zsh):
@@ -75,6 +83,8 @@ Branches are local only. Nothing is pushed: the owner's rule is "don't push". No
   - `SNOWFLAKE_ACCOUNT`
   - `JWT_SECRET`
 - `keys/` holds the two Snowflake private keys, plus filled copies of the setup SQL. It's git-ignored.
+- Docker Compose Postgres (`make pg-up`, pgvector image, 127.0.0.1:5432, volume `mpr_pgdata`) holds schema `serving` loaded from the latest export.
+- Docker image `mpr-pipeline:8291740e7177` (linux/arm64, 1.97 GB) built by `make pipeline-image`.
 - `~/.aws/config` profiles:
   - `mpr` is the owner's `aws login` session. It is used for Terraform.
   - `mpr-pipeline` assumes `mpr-dev-pipeline-local`. It is used by the pipeline, which can't delete under `raw/`.
@@ -95,13 +105,26 @@ make features-dev                  # features + labels + no-leakage tests (~2 mi
 make feature-examples              # 5 example provider-years in plain English
 make train-all                     # final model (~9 min); make train-all-3y for the sensitivity check
 make dagster-dev                   # UI at http://localhost:3000
+
+# M5
+make pg-up                         # local Postgres (pgvector) on 127.0.0.1:5432
+make score                         # scoring_job; skipped if nothing changed (FORCE=1 re-scores)
+make monitor                       # source freshness + live check
+make export                        # dbt serving -> s3 serving/<export_id>/ -> local Postgres (~15 min from the laptop)
+make pg-load                       # rebuild local Postgres from the latest export, no Snowflake
+make monthly                       # the whole monthly_job, as EventBridge runs it
+make mlflow-push                   # copy mlruns/mlflow.db to the lake (the Fargate task reads it)
+make pipeline-image                # build the ARM64 image, tag = current commit (needs a clean tree)
+make pipeline-run-local JOB=...    # run the image locally like ECS (key as env var, short-lived AWS creds)
+make tf-plan PIPELINE_TAG=<commit> # plan with that image; make tf-apply applies the saved plan
+make pipeline-push / pipeline-run-aws / pipeline-logs   # after the apply
 ```
 
-193 Python tests and 87 dbt CI checks pass at the M4 checkpoint; ruff and mypy are clean.
+222 Python tests and 118 dbt CI checks pass in M5; ruff and mypy are clean. Every job run through `mpr_pipeline.run` lands in `MPR.OPS.PIPELINE_RUNS`.
 
 Terraform commands go through the Makefile, which sets `AWS_PROFILE=mpr` for Terraform only. Pipeline commands take `AWS_PROFILE=mpr-pipeline` from `.env`.
 
-## Deviations from the brief (all approved by the owner)
+## Deviations from the brief (1–9 approved by the owner; 10–13 are M5 choices to confirm at the M5 checkpoint)
 
 1. **App Runner → ECS Fargate + API Gateway HTTP API (VPC Link + Cloud Map).** App Runner is closed to new AWS customers.
 2. **Snowflake loads through an internal stage, not the S3 external stage.** The account is an AWS "projects" account, and its unmodifiable managed RCP `DenyAnyoneOutsideMyOrgAndAWS` denies `sts:*` and `s3:*` to principals outside the AWS organization, Snowflake's IAM user included. `SYSTEM$VALIDATE_STORAGE_INTEGRATION` fails with "not authorized to perform sts:AssumeRole".
@@ -117,7 +140,11 @@ Terraform commands go through the Makefile, which sets `AWS_PROFILE=mpr` for Ter
    - M8: GitHub Actions does CI only. For deploys, first try AWS services that pull from GitHub (Amplify Hosting for the web app, CodePipeline + CodeBuild with a GitHub connection for API/worker). It's unverified whether the Free plan offers them and the account's policies allow them. Fallback: `make deploy` from the laptop.
    - The AWS account closes when the Free plan ends (2027-06-15) or the credits run out. The M8 app must be up only for demos (`make app-down` otherwise). **Before 2027-06-15:** copy `raw/` from the lake to local disk and record screenshots or a demo video for the README.
 8. `leie_raw_tables` (M1) is now a multi-asset with one asset per RAW table (`leie_snapshots_raw_table`, `leie_supplements_raw_table`), because dagster-dbt maps each dbt source to its own asset.
-9. NPI matching covers fraud-related individuals excluded on or after 2022-01-01 (the dev label windows). M4 extends `excluded_since` to 2014-01-01: about 8,300 more API calls, about 70 minutes, once. Entities (NPI-2) are not matched.
+9. NPI matching covers fraud-related individuals excluded on or after 2022-01-01 (the dev label windows). M4 extends `excluded_since` to 2014-01-01: about 8,300 more API calls, about 70 minutes, once. Entities (NPI-2) are not matched. Since M5 the default is "1 January after the earliest billing year loaded" (2014-01-01), so the monthly run keeps the M4 scope.
+10. **(M5, to confirm) Retraining is not part of the monthly run.** The brief's monthly flow says "training / scoring". New labels arrive once a year (each February), the split must move forward, and a new model should be reviewed before it ranks providers. So the monthly run flags **"retraining due"** on the data health page (source `labels`). Training stays a laptop step (`make train-all`), and `python -m mpr_ml.registry promote <version>` moves `@champion` and uploads the tracking DB. The next monthly run then re-scores on its own.
+11. **(M5) No RDS until M8.** In AWS the export stops at S3 (`serving/<export_id>/`). The same export loads into the local Docker Postgres (`make export`, or `make pg-load` without Snowflake). In M8, RDS gets loaded by the same step.
+12. **(M5) Dagster runs inside the Fargate task, with no Dagster UI or daemon in AWS.** Those would be always-on services. The task runs `python -m mpr_pipeline.run monthly_job` in-process. Run history is in `OPS.PIPELINE_RUNS` (status, duration, credits) and CloudWatch Logs. The Dagster schedule `monthly_refresh` exists for a laptop running `dagster dev`, but it's off by default so the two never run the same month.
+13. **(M5) MLflow tracking stays a SQLite file.** The task reads a copy at `s3://<lake>/mlflow/tracking/mlflow.db`. The laptop is the only writer, through `make mlflow-push` or `registry promote`.
 
 ## M2 results (checkpoint, 2026-12-15)
 
@@ -259,26 +286,104 @@ Each feature column has a sentence in `dbt/seeds/feature_catalog.csv`, rendered 
 - The go-ahead for M5. The owner said to start it later.
 - Whether to push to GitHub, and how. Nothing is pushed; `m4-models` holds all the work.
 
-## Next: M5 (scoring, monitoring, live check, export, schedules, one AWS run)
+## M5 progress (2026-12-15)
 
-1. Branch `m5-production` from `m4-models`.
-2. **Batch scoring** with `mpr-fraud-risk@champion` of **2022, 2023 and 2024** (owner, 2026-12-15).
-   - 2024 is the official risk list.
-   - 2022–2023 are out-of-sample, for each provider's risk history and the live check.
-   - 2013–2021 are not scored: the model trained on them. An honest history there needs a walk-forward backtest, which is an optional later add-on.
-   - Write to `ML.SCORES`: npi, year, score, tier, percentile, top 3 reasons (SHAP sentences), model_version, scored_at.
-   - Tiers by rank, e.g. top 1% = high.
-3. **Monitoring:**
-   - data freshness per source, dbt test results, feature drift (year over year), credits per run
-   - the **live check:** for providers newly excluded in each new LEIE file, the percentile the model ranked them at before. Keep the history.
-4. **Export** serving tables to Postgres (local Docker for now), and the S3 Parquet fallback for after the trial.
-5. **Dagster schedule:** monthly after the 10th (LEIE update), plus a monthly check for a new CMS year.
-6. **Container + Terraform:**
-   - Package the pipeline as an image (ECR); EventBridge triggers a Fargate task in a public subnet, with no NAT. Size the task at about 8 GB for scoring.
-   - MLflow tracking needs a home reachable from Fargate (SQLite file synced via S3, or Postgres).
-   - Show the plan and monthly cost before applying.
-7. Run it once in AWS end to end. Then STOP with the logs, duration and cost.
-8. Optional M5b afterwards: the "by Provider and Service" dataset (service-mix features), loaded through Fargate.
+Branch `m5-production` (from `m4-models`). AWS plan checked first: `aws freetier get-account-plan-state` returned **FREE, ACTIVE, $120 credits, ends 2027-06-15**.
+
+**Built** (steps 1–6 of the M5 plan):
+
+| Piece | Where | What it does |
+|---|---|---|
+| Batch scoring | `ml/src/mpr_ml/scoring.py`, `pipeline/.../assets/scoring.py` | Scores every year after the champion's training years: score, rank, percentile, tier (top 1% high, next 4% elevated) and 3 SHAP reasons. Skipped when model + features are unchanged (HASH_AGG fingerprint). Writes `ML.SCORES` (history), `ML.SCORE_RUNS`, `ML.MODELS`, and PSI drift in `OPS.FEATURE_DRIFT`. |
+| Registry access | `ml/src/mpr_ml/registry.py` | Loads `mpr-fraud-risk@champion`. Local SQLite tracking DB, or its lake copy in Fargate. `show` / `push` / `promote`. |
+| Monitoring | `pipeline/.../monitoring.py`, `assets/monitoring.py` | `source_freshness`: LEIE, supplements, CMS incl. a live catalog check for a new year, NPI cache, labels ("retraining due"), scores. `live_check`: prospective + retrospective. dbt results of every invocation go to `OPS.DBT_RESULTS`. |
+| Run log + credits | `pipeline/.../run.py` | `python -m mpr_pipeline.run <job>`, the entry point locally and in Fargate. Writes `OPS.PIPELINE_RUNS`. Estimates credits from the run's own query history; back-fills metered credits on later runs. Exits non-zero on failure. |
+| Serving layer | `dbt/models/serving/` | Tables `provider_risk`, `provider_scores`, `provider_years`, `peer_groups`; views over ML/OPS for the model page and data health. 118 dbt CI checks with new fixtures. |
+| Export | `serving_export.py`, `postgres_load.py`, `assets/export.py` | SERVING → `s3://<lake>/serving/<export_id>/*.parquet`, read as the read-only APP_EXPORT role. Then Postgres: per table, create `__new`, COPY, keys and indexes, swap, all in one transaction (a failed load keeps the old table). `make pg-load` rebuilds Postgres from S3 with no Snowflake. |
+| Schedules and jobs | `definitions.py` | `scoring_job`, `monitoring_job`, `export_job`, `monthly_job` (everything; CMS `all_years` = the monthly check for a new year). Dagster schedule `monthly_refresh` (12th, 09:00 UTC), off by default. |
+| Container | `pipeline/Dockerfile`, `.dockerignore`, `infra/scripts/` | ARM64 image, non-root, dbt manifest baked in, no keys or state inside (checked). The Snowflake key arrives as the env var `SNOWFLAKE_PIPELINE_PRIVATE_KEY` (an ECS secret), written to a 0600 temp file and removed from the environment. |
+| Terraform | `modules/network`, `modules/data-pipeline/task.tf`, `modules/monitoring` | VPC, public/private subnets, S3 gateway endpoint, pipeline SG (443 out only); ECS cluster, ARM64 task definition 2 vCPU / 8 GB, least-privilege execution, task and EventBridge roles; cron rule; SNS email alerts for task failure, failure to start, and schedule invocation failures. |
+| Local Postgres | `infra/docker-compose.yml` | `pgvector/pgvector:0.8.1-pg17` on 127.0.0.1:5432 |
+
+**Local results (laptop, against Snowflake and the lake):**
+- **Scoring:** 2022 / 2023 / 2024 = 1,230,293 / 1,259,343 / 1,296,739 provider-years in 4.3 minutes, about 0.08 credits. About 100,000 distinct scores per year. 2024 tiers: 12,968 high, 51,873 elevated.
+- **Reproduces M4:** the stored 2023 scores, re-ranked over the evaluation population, give 14 of 62 positives in the top 1%, the same as the test result.
+- **Reasons:** the top 2024 providers' first reason is "Medicare payment was down 70–87% from the year before" (the billing-collapse pattern). 1,289,451 providers have 3 reasons, 16 have none.
+- **Re-run:** skipped in about 10 seconds (same fingerprint).
+- **Drift 2024 vs 2023:** all features stable (largest PSI 0.018); score PSI stable.
+- **Live check (retrospective, 23 supplement months, 2025-01 to 2026-11):**
+  - 2,335 new fraud-related exclusions; 695 with an LEIE NPI; 55 billed in 2024.
+  - Of those 55: median percentile 93.0, 6 in the top 1% (about 11×), 21 in the top 5% (8×), 35 in the top 10% (6×).
+  - Non-fraud new exclusions rank high too (15 of 112 in the top 1%).
+  - The first prospective month is the "12-2026" file (around 2027-01-10). Details are in the model card.
+- **Freshness:** all six sources "ok". CMS catalog 2013–2024 = loaded. Labels: 2023 is the latest labelable year, so no retraining is due.
+- **Export:**
+  - Sizes: `provider_risk` 126 MB, `provider_scores` 50 MB, `provider_years` 1.5 GB (11.7 M rows × 24 columns, mostly incompressible floats), the rest under 1 MB.
+  - From the laptop the upload takes about 10 minutes. From Fargate it should take seconds.
+  - Postgres load: `provider_risk` 22 s, `provider_scores` 16 s, `provider_years` 223 s, the rest about 1 s each.
+- **Tests:** 222 Python tests (29 new, including a real Postgres swap/rollback test against the Docker DB) and 118 dbt CI checks pass. ruff and mypy are clean.
+
+**Problems found and fixed while testing:**
+1. On a fresh database the serving views failed, because their OPS tables didn't exist yet. The dbt asset now creates all M5 tables first.
+2. The M4 results report contains NaN (recall for groups without positives). Postgres `jsonb` rejects it, so reports are cleaned to null on load.
+3. `count` on an SNS ARN known only after apply (Terraform). Replaced with a static flag.
+4. Scoring memory: reasons are now turned into JSON chunk by chunk.
+5. **Found by the container test: scoring never skipped.** Each dbt rebuild recomputes peer statistics with parallel float sums, so about 450 feature values per year change in the last bit. Scores move by about 1e-19 and no rank changes, but `HASH_AGG` over the feature table differed every month. The fingerprint now hashes the inputs instead (`CLEAN.PROVIDER_YEAR` for years t-1..t, which is only casts and joins) plus the feature code (feature SQL, macros, catalog, `dbt_project.yml`).
+6. **Found by the container test: out of memory.** The first container `monthly_job` was killed (exit 137) at the 7.75 GB Docker limit while scoring 2024, so it would also have failed in the 8 GB task. Each year is now fetched as Arrow with float32 numerics (one year peaks at 2.6 GB instead of 3.7 GB) and freed before the next.
+7. A killed run left score rows without a `SCORE_RUNS` row, and a run-log row stuck at "running". The next run now deletes such rows (older than 6 hours) and marks the run "lost". The killed test run was cleaned up by hand: 2,489,636 orphan rows deleted, its run marked "lost".
+8. `serving.provider_scores` keeps only the latest complete run per model version, so identical re-scores don't grow the export. `ML.SCORES` keeps every run.
+
+**Container test (`make pipeline-run-local`, image `8291740e7177`, same command as the Fargate task):**
+- `scoring_job`: success in 0.3 minutes. The key came in as an env var, the tracking DB was pulled from S3, the champion loaded, and scoring was skipped (unchanged).
+- `monthly_job`, first try (image `8a8c83123354`): ingest, dbt and NPI matching OK, then **killed for out of memory while scoring 2024**. It also showed that scoring never skips. Problems 5–7 above.
+- `monthly_job`, second try (image `8291740e7177`): **every pipeline step succeeded in 30.9 minutes, about 0.33 Snowflake credits.**
+
+  | Step | Time |
+  |---|---|
+  | ingest: CMS catalog check, LEIE + supplements | about 1 minute, nothing new |
+  | dbt | 9.5 minutes in 6 invocations, all tests pass |
+  | NPI matching | 20 s, all cached |
+  | scoring | 6.5 minutes, re-scored once because the fingerprint format changed |
+  | live check + freshness | 15 s |
+  | dbt serving | 1 minute |
+  | export to S3 | 9.6 minutes, almost all of it uploading `provider_years` (1.47 GB) from the laptop |
+  | Postgres | `provider_risk` 21 s, `provider_scores` 17 s, `provider_years` 139 s |
+
+  - Then the Postgres step failed with `ExpiredToken`: the container's cached role-chain credentials (at most 1 hour) ran out. That is a local test artifact; ECS refreshes task-role credentials itself, and the script now prints when they expire.
+  - `make pg-load` then loaded all 11 tables from that run's export (3 minutes). The local Postgres database is 5.3 GB (`provider_years` with indexes is 3.2 GB).
+  - The failure was recorded in `OPS.PIPELINE_RUNS` as it should be, with status, failed step and error.
+  - **Memory (`docker stats`):** about 0.7 GB through ingest and dbt; scoring climbs year by year to **6.06 GB** at 2024; export about 2.9 GB; Postgres load about 4.9 GB. So the task gets **12 GB** instead of 8 (2 vCPU allows up to 16), which leaves room for a fourth CMS year. About $0.014 more per hour.
+  - No secrets in the logs (checked for key material, AWS keys and passwords). The CloudWatch log volume is about 160 KB per run.
+
+**Terraform plan (saved as `infra/terraform/environments/dev/tfplan`; nothing applied):** 33 to add, 0 to change, 0 to destroy.
+- network (16): VPC 10.40.0.0/16, internet gateway, 2 public + 2 private subnets, 2 route tables + 4 associations, S3 gateway endpoint, emptied default SG, pipeline SG + its HTTPS egress rule
+- data-pipeline (14): ECS cluster `mpr-dev` (no Container Insights), log group `/ecs/mpr-dev/pipeline` (30 days), 3 roles + 2 inline policies + 1 attachment, task definition `mpr-dev-pipeline` (ARM64, 2 vCPU, 12 GB, image `mpr-dev/pipeline:8291740e7177`), monthly rule + target, failure rule + target, schedule-failed alarm
+- monitoring (3): SNS topic `mpr-dev-alerts`, its policy, an email subscription to the budget address (it must be confirmed from the email AWS sends)
+
+**Monthly cost of the plan** (us-east-2 prices from PLAN.md section 10):
+
+| Item | When billed | Estimate |
+|---|---|---:|
+| VPC, subnets, route tables, internet gateway, S3 gateway endpoint, security groups | free | $0.00 |
+| ECS cluster, task definition, EventBridge rules, IAM, SNS email (1,000 free per month) | free | $0.00 |
+| CloudWatch alarm (1 standard alarm; the always-free tier covers 10) | monthly | $0.00–0.10 |
+| ECR: the pipeline image, about 0.6–0.7 GB compressed (lifecycle keeps 5) | monthly | $0.07–0.35 |
+| CloudWatch Logs: a few MB per run | monthly | < $0.01 |
+| S3 `serving/` exports: about 1.7 GB each, kept 180 days by the lifecycle rule | monthly | $0.04 per export, up to about $0.24 |
+| **Per run:** Fargate ARM64 2 vCPU / 12 GB ($0.1075/h) + public IPv4 ($0.005/h), about 25–45 minutes (20–30 when scoring is skipped) | per run | **about $0.05–0.09** |
+| **Total, with one monthly run** | | **about $0.20–0.80 per month** |
+
+Nothing in the plan is billed by the hour while idle. No NAT gateway, load balancer, RDS or ECS service. Snowflake: the full container run used about 0.33 credits with a re-score; a month without a re-score should be about 0.25.
+
+## Next: finish M5 (after the owner's OK on the plan)
+
+1. `make pipeline-push` (`IMAGE_TAG=8291740e7177`): pushes the image to ECR (`aws login --profile mpr` first if expired).
+2. `make tf-apply`: applies the saved plan. Then confirm the SNS subscription from the email AWS sends.
+3. `make pipeline-run-aws`, then `make pipeline-logs`: one end-to-end run of `monthly_job` in Fargate.
+4. Collect: CloudWatch logs, duration (`OPS.PIPELINE_RUNS`), Snowflake credits (estimated now, metered 3+ hours later), AWS cost (Fargate time from the task's start and stop times; the billing console lags about a day). Update this file and STOP at the M5 checkpoint.
+5. The monthly schedule then runs on 2027-01-12 09:00 UTC. That run will do the first prospective live check (the "12-2026" LEIE file).
+6. **Before the Snowflake trial ends (about 2027-01-28):** decide pay-as-you-go (about 0.3 credits a month) or disable the schedule (`pipeline_schedule_enabled = false`). Otherwise the 2027-02-12 run fails, and the alert email says so.
+7. Optional M5b afterwards: the "by Provider and Service" dataset (service-mix features), loaded through Fargate.
 
 ## Working with the owner
 

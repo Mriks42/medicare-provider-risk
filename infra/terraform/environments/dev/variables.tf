@@ -88,7 +88,7 @@ variable "pipeline_task_cpu" {
 }
 
 variable "pipeline_task_memory" {
-  description = "Pipeline task memory in MiB."
+  description = "Pipeline task memory in MiB. Scoring three years peaked at 6.1 GB in the container test; 12 GB leaves room for a fourth year."
   type        = number
-  default     = 8192
+  default     = 12288
 }

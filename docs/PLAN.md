@@ -413,7 +413,7 @@ A month is counted as 730 hours.
 
 ### 10.2 AWS, per pipeline run (M5+)
 
-The pipeline task uses Fargate ARM64 with 2 vCPU and 8 GB (M5: scoring holds a year of 1.3 M provider-years in memory), which costs $0.0932 per hour.
+The pipeline task uses Fargate ARM64 with 2 vCPU and 12 GB (M5: scoring 2022–2024 peaked at 6.1 GB in the container test), which costs $0.1075 per hour.
 
 | Run | Duration (est.) | Cost |
 |---|---|---:|
