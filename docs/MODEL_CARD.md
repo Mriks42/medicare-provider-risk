@@ -152,6 +152,40 @@ The model is therefore partly finding providers whose trouble has **already begu
 
 Each scored provider gets up to three reasons. These are the features with the largest positive SHAP contribution, rendered with the feature catalog sentences, so no LLM is involved. Context inputs (specialty, state, peer counts) are never shown as reasons.
 
+In production the SHAP values come from LightGBM's own TreeSHAP (`pred_contrib`), which a test checks against the `shap` package. Of the 1,296,739 providers scored for 2024, 1,289,451 have three reasons and 16 have none (nothing raised their score).
+
+## Scoring in production (M5)
+
+- **What is scored:** every provider-year of every data year after the training years: 2022 (the validation year), 2023 (the test year) and 2024 (the official risk list). Training years are never scored, because their scores would look better than they are. 3,786,375 provider-years in `ML.SCORES`, in about 4 minutes.
+- **Rank, percentile, tier:**
+  - The rank is per data year (1 = highest risk). Tied scores share the best rank.
+  - The percentile is the share of that year's providers scored at or below the provider (100 = top).
+  - **high** = top 1% (12,968 providers in 2024), **elevated** = the next 4% (51,873), **low** = the rest.
+  - This tiny model (10 trees) gives about 100,000 distinct scores per year, so ties are common. Tied providers share a tier, and a tier can be slightly larger than its share.
+  - Only the ranking means something. The raw score is not a probability, because training downsampled and reweighted the negatives.
+- **Check against M4:** re-ranking the stored 2023 scores over the evaluation population reproduces the test result exactly: 14 of 62 positives in the top 1%.
+- **When it re-scores:** only when the model version, the feature values (Snowflake `HASH_AGG` per year) or the scoring code change. Monthly LEIE updates change labels, not features, so they reuse the scores. Every run is kept: `ML.SCORES` is history, not a snapshot.
+- **Drift (PSI, 2024 vs 2023):** every feature is stable (largest PSI 0.018). So is the score distribution itself.
+
+### Live check
+
+For each monthly LEIE file, the live check takes the providers it newly excluded and asks where the model had ranked them. It uses the latest scored billing year before the exclusion; NPIs must come from LEIE itself.
+
+- **Prospective** checks use only scores that existed before the pipeline downloaded that month's file. They are written once and never changed. The first one is the "12-2026" file (expected around 2027-01-10).
+- **Retrospective** checks use the current scores. They backfill the 23 supplement months available (2025-01 to 2026-11), all scored on 2024 billing.
+
+Retrospective result:
+
+| Exclusions published | New fraud-related exclusions | With an LEIE NPI | Billed in 2024 (scored) | Median percentile | In top 1% | In top 5% | In top 10% |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 2025 (12 months) | 1,256 | 385 | 32 | 93.2 | 2 | 12 | 20 |
+| 2026 (11 months) | 1,079 | 310 | 23 | 92.1 | 4 | 9 | 15 |
+| **Total** | **2,335** | **695** | **55** | **93.0** | **6 (11%)** | **21 (38%)** | **35 (64%)** |
+
+- A random ranking would put 1%, 5% and 10% of them in those groups. The model's numbers are about 11×, 8× and 6× that.
+- Only 55 of the 2,335 are in the scored population. Most newly excluded people are aides, owners or pharmacies, have no NPI in LEIE, or stopped billing Part B before 2024.
+- Newly excluded providers whose exclusion is *not* fraud-related (mostly license actions) also rank high: 112 were scored, with a median percentile of 83.4 and 15 in the top 1%. The model partly finds "providers in trouble", as M4 already showed with billing collapses.
+
 ## Fairness
 
 **By specialty group** (LightGBM, flagged = top 1% of the test year)
@@ -230,6 +264,7 @@ The two test years differ (2023 vs 2022), so compare lifts, not raw precision.
 
 ## Updates
 
-- The model is retrained when a new CMS year arrives.
-- Labels for the next year become observable each February.
-- Monthly runs (M5) rescore providers and record the *live check*: where newly excluded providers had been ranked before their exclusion.
+- Labels for the next year become observable each February (2024 with the "01-2027" LEIE file). The monthly run then flags **retraining due** on the data health page (`serving.data_freshness`, source `labels`).
+- Retraining runs on the laptop (`make train-all`, after updating the split) and registers a new MLflow version. It becomes the champion only after review (`python -m mpr_ml.registry promote <version>`, which also uploads the tracking database for the Fargate task). The monthly run then re-scores automatically, because the model version changed.
+- A new CMS billing year is loaded by the monthly run and scored with the current champion.
+- Monthly runs also record the live check (see above) and feature drift.

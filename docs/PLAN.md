@@ -76,9 +76,9 @@ Monthly flow:
 2. The task downloads the government data and streams it to the S3 raw zone as Parquet.
 3. The task uploads each new Parquet file from S3 into a Snowflake internal stage, runs `COPY INTO` RAW (row counts checked), then removes the staged copy. Snowflake can't read the bucket directly on this AWS account; see "Snowflake and S3" in section 9.
 4. dbt builds the clean, features and labels layers.
-5. The pipeline trains when it is a retraining month, then scores every provider.
+5. The pipeline scores every provider-year after the champion's training years (skipped when neither the model nor the features changed), and records drift and the live check. Retraining is not automatic: when a newer label year becomes observable, the data health page says "retraining due", and a reviewed laptop run registers and promotes the new model (M5 decision).
 6. Scores go to `ML.SCORES`.
-7. The task exports the serving tables from Snowflake as Parquet to `s3://…/serving/` and loads them into RDS Postgres.
+7. The task exports the serving tables from Snowflake as Parquet to `s3://…/serving/` and loads them into RDS Postgres (from M8; until then, local Docker Postgres loads the same export).
 
 Serving tables go through S3 on purpose: Postgres can be rebuilt from S3 without Snowflake.
 
@@ -413,12 +413,12 @@ A month is counted as 730 hours.
 
 ### 10.2 AWS, per pipeline run (M5+)
 
-The pipeline task uses Fargate ARM64 with 1 vCPU and 4 GB, which costs $0.0466 per hour.
+The pipeline task uses Fargate ARM64 with 2 vCPU and 8 GB (M5: scoring holds a year of 1.3 M provider-years in memory), which costs $0.0932 per hour.
 
 | Run | Duration (est.) | Cost |
 |---|---|---:|
-| Monthly refresh (LEIE + scoring + export) | 0.5–1 h | about $0.05 |
-| Full rebuild with retraining (all years) | 2–3 h | about $0.15 |
+| Monthly refresh (LEIE + dbt + scoring check + export) | 0.5–1 h | about $0.05–0.10 |
+| Full rebuild (all years reloaded) | 1–2 h | about $0.20 |
 
 The public IP adds $0.005 per hour. Ephemeral storage stays within the free 20 GB, and inbound downloads and S3-via-gateway traffic are free. **Under $0.25 per run.**
 
