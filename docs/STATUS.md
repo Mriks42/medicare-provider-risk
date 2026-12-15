@@ -202,7 +202,7 @@ Each feature column has a sentence in `dbt/seeds/feature_catalog.csv`, rendered 
 **Data quirk for M4:** anesthesia "services" are time units, so services-per-beneficiary z-scores are extreme for Anesthesiology and CRNAs (up to +30). The model will cope, but explanations should prefer the payment-based measures for those specialties.
 
 **Open for the owner:**
-1. Confirm that windows holding only a non-fraud exclusion are dropped from training and evaluation (256 provider-years). PLAN.md section 6 proposed this for confirmation in M3, and it is implemented that way.
+1. ~~Confirm that windows holding only a non-fraud exclusion are dropped from training and evaluation (256 provider-years).~~ Confirmed by the owner on 2026-12-15.
 2. The low base rate: keep the brief's 2-year window (recommended for M4, with the 3-year window as a sensitivity check), or change it.
 
 ## Next: M4 (all years, models, evaluation)
