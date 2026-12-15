@@ -1,0 +1,65 @@
+# Medicare Provider Risk: developer commands. Run `make help`.
+# Works with the GNU make 3.81 that ships with macOS.
+
+SHELL := /bin/bash
+
+TF_ENV      ?= dev
+AWS_REGION  ?= us-east-2
+AWS_PROFILE ?= mpr
+TF_VERSION  ?= 1.17.3
+export AWS_PROFILE
+
+TF_ROOT      := infra/terraform
+TF_BOOTSTRAP := $(TF_ROOT)/bootstrap
+TF_DIR       := $(TF_ROOT)/environments/$(TF_ENV)
+
+# Use a local terraform when it's installed. Otherwise fall back to Docker, but only
+# for fmt and validate: bootstrap, plan and apply need a local install and AWS credentials.
+TF ?= $(shell command -v terraform >/dev/null 2>&1 && echo terraform || echo "docker run --rm -v $(CURDIR):/w -w /w hashicorp/terraform:$(TF_VERSION)")
+
+.DEFAULT_GOAL := help
+.PHONY: help tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down
+
+help: ## Show available targets
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+# ---------------------------------------------------------------------
+# Terraform
+# ---------------------------------------------------------------------
+tf-fmt: ## Format all Terraform files
+	$(TF) -chdir=$(TF_ROOT) fmt -recursive
+
+tf-fmt-check: ## Check Terraform formatting (used by CI)
+	$(TF) -chdir=$(TF_ROOT) fmt -recursive -check
+
+tf-validate: ## Validate bootstrap and the environment (no backend, no AWS credentials)
+	$(TF) -chdir=$(TF_BOOTSTRAP) init -backend=false -input=false >/dev/null
+	$(TF) -chdir=$(TF_BOOTSTRAP) validate
+	$(TF) -chdir=$(TF_DIR) init -backend=false -input=false >/dev/null
+	$(TF) -chdir=$(TF_DIR) validate
+
+tf-bootstrap: ## Create the Terraform state bucket (run once) and write backend.hcl
+	terraform -chdir=$(TF_BOOTSTRAP) init -input=false
+	terraform -chdir=$(TF_BOOTSTRAP) apply -var region=$(AWS_REGION)
+	@bucket=$$(terraform -chdir=$(TF_BOOTSTRAP) output -raw state_bucket); \
+	printf 'bucket       = "%s"\nkey          = "medicare-provider-risk/%s/terraform.tfstate"\nregion       = "%s"\nuse_lockfile = true\nencrypt      = true\n' \
+	  "$$bucket" "$(TF_ENV)" "$(AWS_REGION)" > $(TF_DIR)/backend.hcl; \
+	echo "Wrote $(TF_DIR)/backend.hcl (git-ignored)"
+
+tf-init: ## Initialise the environment with the S3 backend
+	terraform -chdir=$(TF_DIR) init -backend-config=backend.hcl -input=false
+
+tf-plan: ## Plan the environment and save the plan to tfplan
+	terraform -chdir=$(TF_DIR) plan -out=tfplan
+
+tf-apply: ## Apply the saved plan (review the tf-plan output first)
+	terraform -chdir=$(TF_DIR) apply tfplan
+
+# ---------------------------------------------------------------------
+# Always-on app (M8)
+# ---------------------------------------------------------------------
+app-up: ## Bring up the always-on app (arrives in M8)
+	@echo "app-up arrives in M8: restore RDS from the latest snapshot, then apply with app_enabled=true."; exit 1
+
+app-down: ## Tear down the always-on app to save money (arrives in M8)
+	@echo "app-down arrives in M8: take a final RDS snapshot, then apply with app_enabled=false."; exit 1
