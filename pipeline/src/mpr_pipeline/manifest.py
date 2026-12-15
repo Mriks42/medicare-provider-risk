@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import json
 from abc import ABC, abstractmethod
+from contextlib import ExitStack, suppress
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import StrEnum
+from enum import Enum, StrEnum
 from typing import Any
 
 MANIFEST_TABLE = "MPR.OPS.INGEST_MANIFEST"
@@ -68,6 +69,13 @@ def plan_action(existing: ManifestEntry | None, *, needs_load: bool = True) -> A
     if existing.status == Status.DOWNLOADED:
         return Action.LOAD_ONLY if needs_load else Action.SKIP
     return Action.DOWNLOAD
+
+
+def bind_params(entry: ManifestEntry) -> dict[str, Any]:
+    """Plain values the Snowflake connector can bind: enums become strings, details become JSON."""
+    params = {k: (v.value if isinstance(v, Enum) else v) for k, v in asdict(entry).items()}
+    params["details"] = json.dumps(entry.details, default=str)
+    return params
 
 
 class ManifestStore(ABC):
@@ -127,11 +135,43 @@ _FIELDS = [c.lower() for c, _ in _COLUMNS]
 
 
 class SnowflakeManifestStore(ManifestStore):
-    """Manifest backed by MPR.OPS.INGEST_MANIFEST. `connect` returns a context-managed connection."""
+    """Manifest backed by MPR.OPS.INGEST_MANIFEST.
+
+    `connect` returns a context-managed connection. One connection is opened lazily and reused
+    for the life of the store (key-pair login costs about a second, so per-call connections add
+    minutes to a run). It is closed by close(), at the end of a `with` block, or when the store is
+    garbage-collected at the end of the asset.
+    """
 
     def __init__(self, connect: Any) -> None:
         self._connect = connect
         self._ensured = False
+        self._stack: ExitStack | None = None
+        self._conn: Any = None
+
+    def __enter__(self) -> SnowflakeManifestStore:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        with suppress(Exception):  # best effort during interpreter shutdown
+            self.close()
+
+    def close(self) -> None:
+        if self._stack is not None:
+            self._stack.close()
+        self._stack = None
+        self._conn = None
+
+    def _cursor(self) -> Any:
+        if self._conn is None:
+            self._stack = ExitStack()
+            self._conn = self._stack.enter_context(self._connect())
+        cur = self._conn.cursor()
+        self._ensure(cur)
+        return cur
 
     def _ensure(self, cur: Any) -> None:
         if self._ensured:
@@ -153,20 +193,17 @@ class SnowflakeManifestStore(ManifestStore):
         return ManifestEntry(**{k: values.get(k) for k in _FIELDS if k in values})  # type: ignore[arg-type]
 
     def get(self, source: str, item: str, release: str) -> ManifestEntry | None:
-        with self._connect() as conn:
-            cur = conn.cursor()
-            self._ensure(cur)
-            cur.execute(
-                f"SELECT * FROM {MANIFEST_TABLE} WHERE SOURCE = %s AND ITEM = %s AND RELEASE = %s",
-                (source, item, release),
-            )
-            names = [d[0] for d in cur.description]
-            row = cur.fetchone()
+        cur = self._cursor()
+        cur.execute(
+            f"SELECT * FROM {MANIFEST_TABLE} WHERE SOURCE = %s AND ITEM = %s AND RELEASE = %s",
+            (source, item, release),
+        )
+        names = [d[0] for d in cur.description]
+        row = cur.fetchone()
         return self._row_to_entry(dict(zip(names, row, strict=True))) if row else None
 
     def upsert(self, entry: ManifestEntry) -> None:
-        params = asdict(entry)
-        params["details"] = json.dumps(entry.details, default=str)
+        params = bind_params(entry)
         select = ", ".join(
             f"PARSE_JSON(%({f})s) AS DETAILS" if f == "details" else f"%({f})s AS {f.upper()}"
             for f in _FIELDS
@@ -181,19 +218,14 @@ class SnowflakeManifestStore(ManifestStore):
             f"WHEN MATCHED THEN UPDATE SET {updates} "
             f"WHEN NOT MATCHED THEN INSERT ({cols}) VALUES ({vals})"
         )
-        with self._connect() as conn:
-            cur = conn.cursor()
-            self._ensure(cur)
-            cur.execute(sql, params)
+        self._cursor().execute(sql, params)
 
     def pending_loads(self, source: str) -> list[ManifestEntry]:
-        with self._connect() as conn:
-            cur = conn.cursor()
-            self._ensure(cur)
-            cur.execute(
-                f"SELECT * FROM {MANIFEST_TABLE} WHERE SOURCE = %s AND STATUS = %s ORDER BY ITEM, RELEASE",
-                (source, Status.DOWNLOADED.value),
-            )
-            names = [d[0] for d in cur.description]
-            rows = cur.fetchall()
+        cur = self._cursor()
+        cur.execute(
+            f"SELECT * FROM {MANIFEST_TABLE} WHERE SOURCE = %s AND STATUS = %s ORDER BY ITEM, RELEASE",
+            (source, Status.DOWNLOADED.value),
+        )
+        names = [d[0] for d in cur.description]
+        rows = cur.fetchall()
         return [self._row_to_entry(dict(zip(names, r, strict=True))) for r in rows]

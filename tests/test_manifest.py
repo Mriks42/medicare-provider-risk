@@ -85,3 +85,11 @@ def test_entry_serializes_to_json():
     data = json.loads(entry.to_json())
     assert data["details"]["label"] == "11-2026"
     assert data["status"] == "downloaded"
+
+
+def test_bind_params_are_plain_values():
+    from mpr_pipeline.manifest import bind_params
+
+    params = bind_params(ManifestEntry("leie", "UPDATED", "2026-12-10", status=Status.LOADED))
+    assert params["status"] == "loaded" and type(params["status"]) is str
+    assert params["details"] == "{}"
