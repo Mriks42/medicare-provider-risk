@@ -1,0 +1,45 @@
+{
+  "dataset": [
+    {
+      "title": "Medicare Physician & Other Practitioners - by Provider : 2023-12-31",
+      "modified": "2025-09-09",
+      "temporal": [{"@type": "PeriodOfTime", "startDate": "2023-01-01", "endDate": "2023-12-31"}],
+      "landingPage": {"accessURL": "https://data.cms.gov/provider-summary-by-type-of-service/medicare-physician-other-practitioners/medicare-physician-other-practitioners-by-provider"},
+      "describedBy": {"downloadURL": "https://data.cms.gov/resources/medicare-physician-other-practitioners-by-provider-data-dictionary"},
+      "distribution": [
+        {"format": "CSV", "mediaType": "text/csv", "downloadURL": "https://data.cms.gov/sites/default/files/2025-04/aaa/D23_Prov.csv"},
+        {"format": "API", "accessURL": "https://data.cms.gov/data-api/v1/dataset/8ba584c6-a43a-4b0b-a35a-eb9a59e3a571/data"}
+      ]
+    },
+    {
+      "title": "Medicare Physician & Other Practitioners - by Provider : 2022-12-02",
+      "modified": "2025-03-26",
+      "temporal": "2022-01-01/2022-12-31",
+      "distribution": [
+        {"format": "API", "downloadURL": "https://data.cms.gov/data-api/v1/dataset/21555c17-ec1b-4e74-b2c6-925c6cbb3147/data"},
+        {"format": "CSV", "downloadURL": "https://data.cms.gov/sites/default/files/2025-11/bbb/D22_Prov.csv"}
+      ]
+    },
+    {
+      "title": "Medicare Physician & Other Practitioners - by Provider : 2022-11-01",
+      "modified": "2024-01-15",
+      "temporal": "2022-01-01/2022-12-31",
+      "distribution": [
+        {"format": "CSV", "downloadURL": "https://data.cms.gov/sites/default/files/old/D22_Prov_old.csv"}
+      ]
+    },
+    {
+      "title": "Medicare Physician & Other Practitioners - by Provider and Service : 2023-12-31",
+      "modified": "2025-10-28",
+      "temporal": [{"startDate": "2023-01-01", "endDate": "2023-12-31"}],
+      "distribution": [
+        {"format": "CSV", "downloadURL": "https://data.cms.gov/sites/default/files/2025-04/ccc/D23_Prov_Svc.csv"}
+      ]
+    },
+    {
+      "title": "Some Other Dataset : 2023-01-01",
+      "modified": "2025-01-01",
+      "distribution": []
+    }
+  ]
+}
