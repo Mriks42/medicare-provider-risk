@@ -48,9 +48,9 @@ flowchart LR
   EB["EventBridge rule<br/>monthly, after the 10th"] --> TASK["ECS Fargate task<br/>Dagster pipeline"]
   SRC --> TASK
   TASK -->|"stream to Parquet"| LAKE[("S3 lake<br/>raw/ archive, serving/, mlflow/")]
-  LAKE -->|"storage integration<br/>COPY INTO RAW"| SF[("Snowflake<br/>RAW, CLEAN, FEATURES,<br/>ML, SERVING, AGENT, OPS")]
+  TASK -->|"PUT to internal stage,<br/>COPY INTO RAW"| SF[("Snowflake<br/>RAW, CLEAN, FEATURES,<br/>ML, SERVING, AGENT, OPS")]
   TASK -->|"dbt build, training set,<br/>scores write-back"| SF
-  SF -->|"unload serving tables"| LAKE
+  TASK -->|"export serving tables<br/>as Parquet"| LAKE
   LAKE -->|"load"| PG[("RDS Postgres<br/>serving tables, job queue, pgvector")]
 
   USER["Investigator browser"] --> CF["CloudFront"]
@@ -74,11 +74,11 @@ Monthly flow:
 
 1. EventBridge starts the Fargate task.
 2. The task downloads the government data and streams it to the S3 raw zone as Parquet.
-3. Snowflake loads it with `COPY INTO` RAW.
+3. The task uploads each new Parquet file from S3 into a Snowflake internal stage, runs `COPY INTO` RAW (row counts checked), then removes the staged copy. Snowflake can't read the bucket directly on this AWS account; see "Snowflake and S3" in section 9.
 4. dbt builds the clean, features and labels layers.
 5. The pipeline trains when it is a retraining month, then scores every provider.
 6. Scores go to `ML.SCORES`.
-7. Serving tables are unloaded to `s3://…/serving/` and loaded into RDS Postgres.
+7. The task exports the serving tables from Snowflake as Parquet to `s3://…/serving/` and loads them into RDS Postgres.
 
 Serving tables go through S3 on purpose: Postgres can be rebuilt from S3 without Snowflake.
 
@@ -333,7 +333,17 @@ A leakage test checks that every feature for year t is computed only from rows w
 - **CLI, SDK and Terraform access use `aws login --profile mpr`.** The credentials are for the project's `AccountFullAccessRole`; they last 12 hours and renew automatically for up to 90 days. Terraform 1.17 with AWS provider 6.75 accepts them directly; a read-only `terraform plan` was confirmed.
 - **Free plan status:** USD 100 in credits and 183 days remaining on 2026-12-14, so the Free plan ends around **2027-06-15**.
 - **Spend limit:** Paid-plan projects can set one, and AWS pauses the project's resources when it's reached. Set it when upgrading (section 11).
-- **Still to verify:** whether a project can create an IAM OIDC identity provider for GitHub Actions. This is tested in M8. Advanced features would only come up again if it's blocked.
+- **GitHub Actions OIDC is blocked.** The project's AWS-managed SCP `DenyIAMRestrictedActions` denies `iam:*Provider*`, so no OIDC identity provider can be created. This is decided at M8: deploy from the laptop with `aws login`, or upgrade and turn on advanced features.
+
+**Snowflake and S3 (verified 2026-12-14).** The project also carries an AWS-managed resource control policy, `DenyAnyoneOutsideMyOrgAndAWS`, which can't be edited. It denies `sts:*` and `s3:*` (and other services) to any principal outside the AWS organization unless it is an AWS service.
+
+Snowflake's storage-integration IAM user is outside the organization. So even with a correct trust policy and external ID, `SYSTEM$VALIDATE_STORAGE_INTEGRATION` fails with "not authorized to perform: sts:AssumeRole". An external S3 stage can't work on this account.
+
+**Decision (yours, 2026-12-14): stay on the Free plan and use a workaround.**
+- S3 remains the permanent raw archive and the serving-export location.
+- The pipeline uploads each Parquet file from S3 into a Snowflake internal stage (`MPR.RAW.LANDING_STAGE`), loads it with `COPY INTO`, then removes the staged copy.
+- Serving exports are written to S3 by the pipeline, not unloaded by Snowflake.
+- The storage integration, external stages and IAM role from setup.sql Part B stay in place, unused, for an upgraded account.
 
 **Free plan terms** (AWS "Choosing a plan" page):
 
@@ -494,9 +504,10 @@ Recommendations:
   - Roles: `PIPELINE_ROLE` (read/write on the project database), `APP_EXPORT` (read-only on SERVING), `AGENT_READER` (read-only on the allow-listed views in `AGENT`).
   - Two key-pair service users (`TYPE = SERVICE`, no passwords), each with `DEFAULT_SECONDARY_ROLES = ()` so roles can't silently combine.
   - The agent user and warehouse have a 30-second statement timeout. The agent also enforces a row limit and a SQL allow-list parser before anything runs.
-- **Storage integration:**
-  - The Snowflake IAM role can read `raw/` and read/write `serving/`, nothing else.
-  - The trust policy is pinned to Snowflake's IAM user ARN and external ID.
+- **Snowflake and S3:**
+  - On this AWS projects account, Snowflake can't assume any role here at all (section 9), so no AWS credentials or trust are ever given to Snowflake.
+  - The pipeline role moves files between S3 and Snowflake. It can't delete anything under `raw/`.
+  - The storage-integration role `mpr-dev-snowflake-s3` exists for a future upgraded account: it can read `raw/` and read/write `serving/` only, and its trust is pinned to Snowflake's IAM user ARN and external ID.
 - **Local:**
   - `.env`, `keys/` and `*.p8` are git-ignored.
   - The Terraform backend config and `*.tfvars` are git-ignored (the account ID and alert email stay out of git).
@@ -535,6 +546,7 @@ Changes from the brief, and why:
 | Python 3.12 pinned with uv | The machine has 3.14, which dbt, Dagster and torch wheels may not support yet. 3.12 meets the "3.11+" requirement. |
 | Two Snowflake service users and two warehouses (pipeline and agent) | `STATEMENT_TIMEOUT_IN_SECONDS` can be set on a user or warehouse but not on a role. A separate agent identity is least privilege and gives "Ask the data" its own credit line. |
 | Extra Snowflake schemas `AGENT` and `OPS` | `AGENT` holds only the allow-listed views, so `AGENT_READER` gets one schema. `OPS` holds the ingest manifest, run log, credits, dbt test results, drift and live-check history. |
+| Snowflake loads through an internal stage, not the S3 external stage | The AWS projects account's managed RCP blocks Snowflake's IAM user (section 9). S3 is still the archive, and the pipeline moves each file into Snowflake. |
 | `setup.sql` in two parts | The storage integration needs the IAM role ARN, and the role's trust policy needs values from the integration. Part B runs after the M1 Terraform apply. |
 | `infra/terraform/bootstrap/` | The S3 backend can't create its own bucket. Bootstrap uses local state once. Locking uses S3's native `use_lockfile`, so no DynamoDB table is needed. |
 | Terraform module `ci` (GitHub OIDC provider + deploy role) | It doesn't fit the other seven modules. |
@@ -561,7 +573,7 @@ Each milestone gets its own branch and small commits, and nothing is pushed. **I
 
 1. **Exclusion-type split** (section 5). It is confirmed in M2, after seeing match rates. The borderline codes are 1128b2 (included) and 1128b5 (excluded).
 2. **Budget values:** AWS $25/month; Snowflake monitor 40 credits/month.
-3. **AWS Paid plan:** whether to upgrade before M8, with a spend limit. Recommended. Advanced features stay off unless M8 shows GitHub OIDC is blocked.
+3. **AWS Paid plan and advanced features (M8):** GitHub OIDC is blocked on this projects account. The choice is between deploying from the laptop with `aws login` on the Free or Paid plan, or upgrading and turning on advanced features, which is irreversible, removes spend limits, and would also allow the S3 external stage.
 4. **After the Snowflake trial:** pay-as-you-go (recommended) or the duckdb fallback for monthly runs.
 5. **Provider and Service dataset:** include it in M4 or leave it for later. It roughly multiplies load cost by 7.
 

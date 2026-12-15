@@ -243,6 +243,15 @@ SELECT [0.1, 0.2, 0.3]::VECTOR(FLOAT, 3) AS v;
 -- =====================================================================
 -- PART B: run in M1, after `terraform apply` (storage integration handshake)
 --
+-- STATUS (2026-12-14): run, but NOT USABLE on this AWS account. The account is an
+-- AWS "projects" account, and its AWS-managed resource control policy
+-- (DenyAnyoneOutsideMyOrgAndAWS) denies sts:* and s3:* to principals outside the AWS
+-- organization, Snowflake's IAM user included. SYSTEM$VALIDATE_STORAGE_INTEGRATION
+-- fails with "not authorized to perform: sts:AssumeRole". The pipeline therefore loads
+-- through the internal stage MPR.RAW.LANDING_STAGE, which it creates itself (see
+-- pipeline/src/mpr_pipeline/snowflake_load.py). Keep this part for an account with
+-- advanced features, where that policy can be changed.
+--
 -- Why a handshake? Snowflake reads S3 by assuming an IAM role in your AWS
 -- account. AWS has to trust a Snowflake-owned IAM user, and Snowflake has
 -- to know which role to assume:

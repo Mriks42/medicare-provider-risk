@@ -5,9 +5,11 @@ SHELL := /bin/bash
 
 TF_ENV      ?= dev
 AWS_REGION  ?= us-east-2
-AWS_PROFILE ?= mpr
-TF_VERSION  ?= 1.17.3
-export AWS_PROFILE
+# Terraform runs as your `aws login` session. Pipeline runs take AWS_PROFILE from .env
+# (mpr-pipeline, the least-privilege role), so it is not exported globally here.
+TF_AWS_PROFILE ?= mpr
+TF_VERSION     ?= 1.17.3
+TFA := AWS_PROFILE=$(TF_AWS_PROFILE) terraform
 
 TF_ROOT      := infra/terraform
 TF_BOOTSTRAP := $(TF_ROOT)/bootstrap
@@ -22,7 +24,7 @@ export DAGSTER_HOME
 DAGSTER_MODULE := mpr_pipeline.definitions
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test lint dagster-dev ingest-dev tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down
+.PHONY: help setup test lint dagster-dev ingest-dev tf-outputs tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -65,21 +67,24 @@ tf-validate: ## Validate bootstrap and the environment (no backend, no AWS crede
 	$(TF) -chdir=$(TF_DIR) validate
 
 tf-bootstrap: ## Create the Terraform state bucket (run once) and write backend.hcl
-	terraform -chdir=$(TF_BOOTSTRAP) init -input=false
-	terraform -chdir=$(TF_BOOTSTRAP) apply -var region=$(AWS_REGION)
-	@bucket=$$(terraform -chdir=$(TF_BOOTSTRAP) output -raw state_bucket); \
+	$(TFA) -chdir=$(TF_BOOTSTRAP) init -input=false
+	$(TFA) -chdir=$(TF_BOOTSTRAP) apply -var region=$(AWS_REGION)
+	@bucket=$$($(TFA) -chdir=$(TF_BOOTSTRAP) output -raw state_bucket); \
 	printf 'bucket       = "%s"\nkey          = "medicare-provider-risk/%s/terraform.tfstate"\nregion       = "%s"\nuse_lockfile = true\nencrypt      = true\n' \
 	  "$$bucket" "$(TF_ENV)" "$(AWS_REGION)" > $(TF_DIR)/backend.hcl; \
 	echo "Wrote $(TF_DIR)/backend.hcl (git-ignored)"
 
 tf-init: ## Initialise the environment with the S3 backend
-	terraform -chdir=$(TF_DIR) init -backend-config=backend.hcl -input=false
+	$(TFA) -chdir=$(TF_DIR) init -backend-config=backend.hcl -input=false
 
 tf-plan: ## Plan the environment and save the plan to tfplan
-	terraform -chdir=$(TF_DIR) plan -out=tfplan
+	$(TFA) -chdir=$(TF_DIR) plan -out=tfplan
 
 tf-apply: ## Apply the saved plan (review the tf-plan output first)
-	terraform -chdir=$(TF_DIR) apply tfplan
+	$(TFA) -chdir=$(TF_DIR) apply tfplan
+
+tf-outputs: ## Show Terraform outputs (bucket, roles, ECR URLs)
+	$(TFA) -chdir=$(TF_DIR) output
 
 # ---------------------------------------------------------------------
 # Always-on app (M8)
