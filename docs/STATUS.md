@@ -1,6 +1,6 @@
 # Status and handoff
 
-Last updated: 2026-12-15, at the M2 checkpoint. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
+Last updated: 2026-12-15, at the M3 checkpoint. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
 
 ## Milestones
 
@@ -8,8 +8,9 @@ Last updated: 2026-12-15, at the M2 checkpoint. Read this first when you resume.
 |---|---|---|
 | M0: research, PLAN.md, setup.sql, Terraform skeleton | Done | `m0-research-plan` |
 | M1: data foundation + dev-scope ingest | Done | `m1-data-foundation`, which contains M0 |
-| M2: dbt clean layer, LEIE→NPI matching, exclusion filter | **Done; report delivered, waiting for the owner's go-ahead and two decisions (see "M2 results")** | `m2-clean-and-matching`, which contains M1 |
-| M3–M8 | Not started | |
+| M2: dbt clean layer, LEIE→NPI matching, exclusion filter | Done; both decisions taken (see "M2 results") | `m2-clean-and-matching`, which contains M1 |
+| M3: features and labels | **Done; report delivered, waiting for the owner's go-ahead (see "M3 results")** | `m3-features-labels`, which contains M2 |
+| M4–M8 | Not started | |
 
 Branches are local only. Nothing is pushed: the owner's rule is "don't push". Nothing has been merged to `main` yet either; ask the owner before merging.
 
@@ -60,7 +61,8 @@ Branches are local only. Nothing is pushed: the owner's rule is "don't push". No
   | `RAW.NPI_REGISTRY_CACHE` | ~10,100 | every NPI Registry answer; also in S3 `raw/npi_registry_cache/` |
   | seeds `EXCLUSION_TYPES`, `STATE_CODES`, `SPECIALTY_MAP` | | reference tables |
   | views `STG_*` | | staging |
-- Credits used: about 0.45 through M1, about 1.3 in M2 (most of it from flushing the API cache every 200 answers during the 90-minute matching run; now every 2,500).
+- Built in M3 (schema FEATURES): `PROVIDER_YEAR_LABELS` and `PROVIDER_YEAR_FEATURES` (3,688,390 rows each), seed `CLEAN.FEATURE_CATALOG` (89 features).
+- Credits used: about 0.45 through M1, about 1.3 in M2 (most of it from flushing the API cache every 200 answers during the 90-minute matching run; now every 2,500), about 0.2 in M3. Total about 2.1 of the trial.
 
 **Local machine** (macOS, zsh):
 - Installed: uv, Python 3.12 (pinned by uv; the system Python is 3.14), Docker, Terraform 1.17.3, AWS CLI 2.44.
@@ -87,10 +89,12 @@ make ingest-dev                    # idempotent: re-running loads nothing new
 make dbt-ci                        # dbt build on synthetic fixtures with dbt-duckdb (no Snowflake)
 make dbt-build                     # dbt build on Snowflake (ARGS="--select provider_year")
 make clean-dev                     # dbt -> npi_matching -> dbt; ~5 min when the API cache is warm
+make features-dev                  # features + labels + no-leakage tests (~2 min)
+make feature-examples              # 5 example provider-years in plain English
 make dagster-dev                   # UI at http://localhost:3000
 ```
 
-79 Python tests and 63 dbt CI checks pass at the M2 checkpoint; ruff and mypy are clean.
+183 Python tests and 86 dbt CI checks pass at the M3 checkpoint; ruff and mypy are clean.
 
 Terraform commands go through the Makefile, which sets `AWS_PROFILE=mpr` for Terraform only. Pipeline commands take `AWS_PROFILE=mpr-pipeline` from `.env`.
 
@@ -151,24 +155,66 @@ What the two tests mean together:
 
 Labels are therefore driven by LEIE's own NPIs. Matching changes very little, and mostly adds risk.
 
-**Open decisions for the owner (asked at the checkpoint):**
+**Decisions (taken by the owner on 2026-12-15, before M3):**
 1. **Labels from registry matches.**
    - Recommended: labels use LEIE NPIs only. Provider-years whose NPI has any registry match to a fraud-related exclusion in the window are dropped from training and evaluation (neither 1 nor 0) but still scored.
    - Alternative: LEIE + high as planned, with a veto when the NPI bills after the exclusion year.
 2. **Exclusion-type split** in `dbt/seeds/exclusion_types.csv`: confirm as proposed (PLAN.md section 5).
 
-## Next: M3 (features and labels)
+## M3 results (checkpoint, 2026-12-15)
 
-1. Branch `m3-features-labels` from `m2-clean-and-matching`.
-2. Labels in dbt (`FEATURES` or a `LABELS` model), following PLAN.md section 6 and the decisions above.
-   - label = 1 if a fraud-related exclusion with EXCLDATE in [Jan 1 t+1, Dec 31 t+2]
-   - drop provider-years at or after any exclusion
-   - drop years whose window isn't fully observed
-   - drop uncertain-match provider-years
-   - decide whether windows holding only a non-fraud exclusion are dropped
-3. Features per provider-year from `provider_year`, using only year t and earlier: volumes, payments, per-beneficiary ratios, service mix, year-over-year changes, and peer z-scores/percentiles within specialty + state and nationally. Each feature has a plain-English sentence template.
-4. No-leakage tests, e.g. features for year t unchanged when later years are removed.
-5. Report positives per year, base rate, no-leakage test results, and 5 example provider-years with plain-English features. STOP.
+**Decisions applied from the M2 checkpoint:**
+- Labels use only NPIs that LEIE gives itself. Registry matches of any confidence make a 0 "uncertain".
+- The exclusion-type split is confirmed.
+
+**Labels** (`FEATURES.PROVIDER_YEAR_LABELS`, PLAN.md section 6):
+- LEIE "11-2026" covers through 2026-11-30, so the windows of 2021–2023 are complete. 2024 becomes labelable with the "01-2027" file, around February 2027.
+
+| Year | Provider-years | In training/eval | Positives | Base rate | Dropped: prior exclusion / uncertain match / non-fraud only |
+|---|---:|---:|---:|---:|---|
+| 2021 | 1,198,754 | 1,198,563 | 76 | 0.0063% | 7 / 108 / 76 |
+| 2022 | 1,230,293 | 1,230,085 | 86 | 0.0070% | 12 / 110 / 87 |
+| 2023 | 1,259,343 | 1,259,128 | 62 | 0.0049% | 10 / 112 / 93 |
+| Total | 3,688,390 | 3,687,776 | 224 (165 distinct NPIs) | 0.0061% | 29 / 330 / 256 |
+
+- Positives by type: mostly 1128a1 (160), then 1128a3 (26), 1128b7 (24), 1128b1 (9), 1128b6 (3), BRCH SA (2).
+- By specialty group: physicians 156, practitioners 59, suppliers 9. The top specialties are Internal Medicine 48 and Family Practice 39.
+- **The base rate is about 1 in 16,000, 3–8 times lower than PLAN.md's estimate.** Most LEIE-NPI fraud exclusions belong to people absent from Part B rendering billing in the two years before (e.g. 2022: 26 of 327 appear in 2021–2023 billing). Many excluded physicians stopped billing well before the exclusion date.
+- A 3-year window would give 158 instead of 76 positives for 2021, and 127 instead of 86 for 2022. The brief fixes 2 years; this is recorded for the M4 discussion, not changed.
+
+**Features** (`FEATURES.PROVIDER_YEAR_FEATURES`, 3,688,390 rows, 89 feature columns; built in about 70 s on XS):
+- context
+- volume and payments
+- intensity (per beneficiary, per service, per code, charge-to-allowed)
+- mix (drug share, age, dual eligibility, risk score, 25 chronic-condition shares)
+- year-over-year change from t-1
+- peer z-scores (log scale) and percentiles within specialty × state and specialty nationally
+
+Each feature column has a sentence in `dbt/seeds/feature_catalog.csv`, rendered by `mpr_ml.feature_text` (`make feature-examples`).
+
+**No-leakage tests:**
+- `tests/assert_features_use_only_past.sql` rebuilds the features for every year except the latest with all later years removed, and requires identical values. It passes on Snowflake (2021 and 2022 rebuilt; 52 s) and on the CI fixtures.
+- It was checked to fail: an injected "next year's payment" column made it fail on 15 rows, and the catalog test caught the column too.
+- Label invariants are tested: a positive's exclusion falls after year t and inside its window; label NULL ⇔ window incomplete; training rows have no prior exclusion; an uncertain match never coexists with label 1.
+
+**Tests:** 183 Python tests and 86 dbt CI checks pass; ruff and mypy are clean.
+
+**Data quirk for M4:** anesthesia "services" are time units, so services-per-beneficiary z-scores are extreme for Anesthesiology and CRNAs (up to +30). The model will cope, but explanations should prefer the payment-based measures for those specialties.
+
+**Open for the owner:**
+1. Confirm that windows holding only a non-fraud exclusion are dropped from training and evaluation (256 provider-years). PLAN.md section 6 proposed this for confirmation in M3, and it is implemented that way.
+2. The low base rate: keep the brief's 2-year window (recommended for M4, with the 3-year window as a sensitivity check), or change it.
+
+## Next: M4 (all years, models, evaluation)
+
+1. Branch `m4-models` from `m3-features-labels`.
+2. Load the remaining CMS years 2013–2020 and 2024 (`DEV_YEARS` → all years; about 9 files, 4 GB CSV). Extend `specialty_map` with older provider-type spellings; the relationships test will list them.
+3. Extend NPI matching to exclusions since 2014-01-01 (`excluded_since`): about 8,300 API calls, about 70 minutes, once.
+4. Training frame in Snowflake: all positives plus 5–10% of negatives with weights, train 2014–2021, validate 2022, test 2023. Only the sample is pulled into Python.
+5. Models: peer-outlier baseline, logistic regression, LightGBM, Isolation Forest.
+   - metrics: precision/recall at 100, 500 and 1%; PR-AUC with bootstrap CI; lift
+   - SHAP reasons through the feature catalog, fairness slices, MLflow, the model card
+6. Then STOP with the results table, CIs, fairness, timings and credits.
 
 ## Working with the owner
 

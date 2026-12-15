@@ -255,8 +255,9 @@ Rules:
 
 - Features use **only year t and earlier**.
 - **Drop** the provider-year if the provider has *any* LEIE exclusion dated **on or before Dec 31 of year t**. That covers billing at or after an exclusion.
-- Exclusions matched to an NPI with less than `high` confidence never create a positive. A provider-year whose only possible positive is an uncertain match is dropped from training and evaluation, but still scored.
-- Proposed for confirmation in M3: provider-years whose window contains only a *non*-fraud exclusion are dropped from training and evaluation, because "0" would be misleading for them.
+- **Only NPIs that LEIE gives itself create positives** (owner's decision at the M2 checkpoint). The impostor test showed that even `high` NPI Registry matches are often a different person with the same name, because most excluded people without an LEIE NPI never had one. A provider-year whose only possible positive is a registry match (any confidence) is dropped from training and evaluation, but still scored.
+- Provider-years whose window contains only a *non*-fraud exclusion are dropped from training and evaluation, because "0" would be misleading for them (implemented in M3; for the owner to confirm at the M3 checkpoint).
+- Implemented in `dbt/models/features/provider_year_labels.sql`. M3 measured 76 / 86 / 62 positives for 2021 / 2022 / 2023, a base rate of about 0.006%, below the estimate further down.
 
 **Observability.** The window for year t is complete when the LEIE covers up to Dec 31 of t+2, plus a one-month grace for late posting.
 
