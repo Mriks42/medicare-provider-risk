@@ -1,0 +1,29 @@
+# Medicare Provider Risk
+
+Data + ML platform (AWS, Snowflake, Dagster, dbt) that ranks Medicare providers by fraud risk for investigators. It is a prioritization tool, **not a fraud verdict**, and that statement appears everywhere: README, app, model card.
+
+## Start here
+1. [docs/STATUS.md](docs/STATUS.md): current state, deviations, and the exact next steps. **Read this first.**
+2. [docs/BRIEF.md](docs/BRIEF.md): the owner's original requirements and milestones M0–M8.
+3. [docs/PLAN.md](docs/PLAN.md): research, design, label definition, cost estimates.
+
+## Rules from the owner
+- Work milestone by milestone, and **stop at each checkpoint** for an explicit go-ahead.
+- Use one branch per milestone (`m<N>-<topic>`), small commits, and **never push**.
+- Before any `terraform apply` that creates hourly-billed resources (RDS, ECS services, CloudFront, load balancers, API Gateway with traffic), show the plan and monthly cost and wait for OK.
+- Code never uses ACCOUNTADMIN. The owner runs admin SQL in Snowsight.
+- Keep secrets out of code, images, Terraform state outputs and logs. Use `.env` locally and Secrets Manager in AWS.
+- Use official data sources only, and discover URLs from catalogs at run time.
+
+## Commands
+- `make setup`: `uv sync` (Python 3.12, single `uv.lock`)
+- `make test`, `make lint`: pytest, ruff, mypy
+- `make ingest-dev`: Dagster ingest of the dev years plus LEIE into S3 and Snowflake RAW. It's idempotent.
+- `make dagster-dev`: Dagster UI
+- `make tf-plan`, `make tf-apply`, `make tf-outputs`: Terraform for `infra/terraform/environments/dev`. These use AWS profile `mpr`.
+- If AWS credentials expired: `aws login --profile mpr`
+
+## Environment facts
+- AWS `us-east-2`, a "projects" account. A managed RCP blocks outside principals, so Snowflake loads through an internal stage (see STATUS.md). The pipeline uses AWS profile `mpr-pipeline`.
+- Snowflake region AWS_US_EAST_2, Enterprise trial until about 2027-01-28. Service users are `MPR_PIPELINE_SVC` and `MPR_AGENT_SVC`, with key pairs in `keys/` (git-ignored).
+- Dagster assets and resources must not use `from __future__ import annotations`. Dagster needs real type annotations.

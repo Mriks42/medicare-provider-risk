@@ -6,8 +6,10 @@ Ranks Medicare providers by fraud risk using public US government data, so inves
 
 ## Status
 
-Milestone M0: research and planning. No infrastructure has been created yet.
+M1 done (data foundation). The AWS data foundation is live (S3 lake, ECR, IAM, Secrets Manager, budget), and CMS 2021–2023 plus the LEIE (with 23 months of supplements) are archived in S3 and loaded into Snowflake RAW, with row counts verified against the sources. Next: M2, the dbt clean layer and LEIE→NPI matching.
 
+- Current status and next steps: [docs/STATUS.md](docs/STATUS.md)
+- Original brief: [docs/BRIEF.md](docs/BRIEF.md)
 - Plan, source research, label design and cost estimates: [docs/PLAN.md](docs/PLAN.md)
 - Snowflake setup script (you run it as admin): [infra/snowflake/setup.sql](infra/snowflake/setup.sql)
 - Terraform skeleton: [infra/terraform/](infra/terraform/)
