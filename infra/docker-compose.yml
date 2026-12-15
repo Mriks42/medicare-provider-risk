@@ -1,0 +1,33 @@
+# Local development stack. M5: Postgres (serving database). M6 adds the API, worker, web and
+# Dagster UI services.
+#
+#   make pg-up      start Postgres on 127.0.0.1:5432 (credentials from .env)
+#   make pg-down    stop it (the data volume stays; `docker volume rm mpr_pgdata` to drop it)
+#
+# The image includes pgvector for the RAG embeddings in M7. The port is bound to localhost only.
+
+name: mpr
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.1-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mpr}
+      POSTGRES_USER: ${POSTGRES_USER:-mpr}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # The export loads ~12 M rows; give the bulk load room without tuning anything else.
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "maintenance_work_mem=512MB", "-c", "max_wal_size=4GB"]
+
+volumes:
+  pgdata:
+    name: mpr_pgdata

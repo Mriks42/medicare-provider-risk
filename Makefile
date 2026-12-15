@@ -30,7 +30,9 @@ DBT_ENV := set -a && . ./.env && set +a && \
 DBT := cd dbt && uv run dbt
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test lint dagster-dev ingest-dev clean-dev features-dev train-dev train-all train-all-3y feature-examples dbt-ci dbt-parse dbt-build dbt-fixtures tf-outputs tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down
+.PHONY: help setup test lint dagster-dev ingest-dev clean-dev features-dev train-dev train-all train-all-3y feature-examples dbt-ci dbt-parse dbt-build dbt-fixtures tf-outputs tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down \
+	score monitor export monthly mlflow-push pg-up pg-down pg-load pg-psql \
+	pipeline-image pipeline-push pipeline-run-local pipeline-run-aws pipeline-logs
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -93,6 +95,72 @@ dbt-fixtures: ## Regenerate the synthetic CSV fixtures in dbt/fixtures
 	uv run python dbt/fixtures/generate_fixtures.py
 
 # ---------------------------------------------------------------------
+# Production pipeline (M5): scoring, monitoring, export. Each run is recorded in
+# MPR.OPS.PIPELINE_RUNS by mpr_pipeline.run, the same entry point the Fargate task uses.
+# ---------------------------------------------------------------------
+RUN_JOB := uv run python -m mpr_pipeline.run
+FORCE_SCORING := '{"ops": {"provider_scoring": {"config": {"force": true}}}}'
+
+score: dbt-parse ## Score 2022+ with the champion (skipped if nothing changed; FORCE=1 re-scores)
+	@mkdir -p $(DAGSTER_HOME)
+	$(RUN_JOB) scoring_job $(if $(FORCE),--config $(FORCE_SCORING))
+
+monitor: dbt-parse ## Source freshness + live check
+	@mkdir -p $(DAGSTER_HOME)
+	$(RUN_JOB) monitoring_job
+
+export: dbt-parse ## dbt serving tables -> lake Parquet (serving/) -> local Postgres
+	@mkdir -p $(DAGSTER_HOME)
+	$(RUN_JOB) export_job
+
+monthly: dbt-parse ## The full monthly refresh, exactly as EventBridge runs it in AWS
+	@mkdir -p $(DAGSTER_HOME)
+	$(RUN_JOB) monthly_job
+
+mlflow-push: ## Upload mlruns/mlflow.db to the lake (the copy the Fargate task reads)
+	uv run python -m mpr_ml.registry push
+
+# ---------------------------------------------------------------------
+# Local Postgres (serving database)
+# ---------------------------------------------------------------------
+COMPOSE := docker compose --env-file .env -f infra/docker-compose.yml
+
+pg-up: ## Start local Postgres + pgvector on 127.0.0.1:5432 (credentials from .env)
+	$(COMPOSE) up -d --wait postgres
+
+pg-down: ## Stop local Postgres (the data volume stays)
+	$(COMPOSE) down
+
+pg-load: ## Rebuild local Postgres from the latest serving export in the lake (no Snowflake)
+	uv run python -m mpr_pipeline.postgres_load
+
+pg-psql: ## psql into local Postgres
+	$(COMPOSE) exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
+# ---------------------------------------------------------------------
+# Pipeline container (ECR) and the Fargate task
+# ---------------------------------------------------------------------
+IMAGE_TAG   ?= $(shell git rev-parse --short=12 HEAD)
+LOCAL_IMAGE := mpr-pipeline:$(IMAGE_TAG)
+
+pipeline-image: ## Build the pipeline image (linux/arm64), tagged with the current commit
+	@git diff --quiet HEAD -- pipeline ml libs dbt pyproject.toml uv.lock || \
+	  (echo "Uncommitted changes in the image sources: commit first (the tag is the commit)."; exit 1)
+	docker build --platform linux/arm64 -f pipeline/Dockerfile --build-arg GIT_SHA=$(IMAGE_TAG) -t $(LOCAL_IMAGE) .
+
+pipeline-push: pipeline-image ## Push the image to ECR as mpr-dev/pipeline:<commit>
+	infra/scripts/push-pipeline-image.sh $(LOCAL_IMAGE) $(IMAGE_TAG)
+
+pipeline-run-local: ## Run the image locally against Snowflake + the lake (JOB=monthly_job)
+	infra/scripts/run-pipeline-container.sh $(LOCAL_IMAGE) $(or $(JOB),monthly_job)
+
+pipeline-run-aws: ## Start the pipeline task in AWS now (the same task EventBridge starts monthly)
+	infra/scripts/run-pipeline-task.sh
+
+pipeline-logs: ## Follow the pipeline task logs in CloudWatch
+	AWS_PROFILE=$(TF_AWS_PROFILE) aws logs tail /ecs/mpr-$(TF_ENV)/pipeline --follow --region $(AWS_REGION)
+
+# ---------------------------------------------------------------------
 # Terraform
 # ---------------------------------------------------------------------
 tf-fmt: ## Format all Terraform files
@@ -118,8 +186,8 @@ tf-bootstrap: ## Create the Terraform state bucket (run once) and write backend.
 tf-init: ## Initialise the environment with the S3 backend
 	$(TFA) -chdir=$(TF_DIR) init -backend-config=backend.hcl -input=false
 
-tf-plan: ## Plan the environment and save the plan to tfplan
-	$(TFA) -chdir=$(TF_DIR) plan -out=tfplan
+tf-plan: ## Plan the environment, save it to tfplan (PIPELINE_TAG=<commit>: deploy that image)
+	$(TFA) -chdir=$(TF_DIR) plan -out=tfplan $(if $(PIPELINE_TAG),-var pipeline_image_tag=$(PIPELINE_TAG))
 
 tf-apply: ## Apply the saved plan (review the tf-plan output first)
 	$(TFA) -chdir=$(TF_DIR) apply tfplan
