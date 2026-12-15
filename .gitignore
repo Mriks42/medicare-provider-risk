@@ -1,0 +1,78 @@
+# ---------------------------------------------------------------
+# Data and model artifacts (local development only)
+# ---------------------------------------------------------------
+data/
+mlruns/
+mlartifacts/
+*.parquet
+*.csv
+*.zip
+*.duckdb
+*.duckdb.wal
+# Small, synthetic fixtures for tests and CI are the exception
+!dbt/seeds/**/*.csv
+!tests/fixtures/**/*.csv
+
+# ---------------------------------------------------------------
+# Secrets and keys
+# ---------------------------------------------------------------
+.env
+.env.*
+!.env.example
+keys/
+*.p8
+*.pem
+*.key
+
+# ---------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Dagster local storage
+.dagster/
+.dagster_home/
+
+# dbt
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+logs/
+
+# ---------------------------------------------------------------
+# Terraform
+# ---------------------------------------------------------------
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info
+*.tfvars
+!*.tfvars.example
+backend.hcl
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+
+# ---------------------------------------------------------------
+# Web
+# ---------------------------------------------------------------
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+
+# ---------------------------------------------------------------
+# OS and editors
+# ---------------------------------------------------------------
+.DS_Store
+.idea/
