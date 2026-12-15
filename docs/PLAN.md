@@ -576,7 +576,7 @@ Each milestone gets its own branch and small commits, and nothing is pushed. **I
 2. **Budget values:** AWS $25/month; Snowflake monitor 40 credits/month.
 3. **AWS Paid plan and advanced features (M8):** GitHub OIDC is blocked on this projects account. The choice is between deploying from the laptop with `aws login` on the Free or Paid plan, or upgrading and turning on advanced features, which is irreversible, removes spend limits, and would also allow the S3 external stage.
 4. **After the Snowflake trial:** pay-as-you-go (recommended) or the duckdb fallback for monthly runs.
-5. **Provider and Service dataset:** include it in M4 or leave it for later. It roughly multiplies load cost by 7.
+5. **Provider and Service dataset:** decided 2026-12-15: left for later, as an optional M5b after the production pipeline. It is loaded through the Fargate pipeline rather than the laptop, before the Snowflake trial ends (~2027-01-28), and is measured against the M4 model. It roughly multiplies load cost by 7, and it is the most promising source of new signal (service mix, upcoding, code concentration).
 
 ## 16. Sources
 

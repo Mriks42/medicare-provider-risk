@@ -1,6 +1,6 @@
 # Status and handoff
 
-Last updated: 2026-12-15, at the M3 checkpoint. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
+Last updated: 2026-12-15, at the M4 checkpoint. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
 
 ## Milestones
 
@@ -9,8 +9,9 @@ Last updated: 2026-12-15, at the M3 checkpoint. Read this first when you resume.
 | M0: research, PLAN.md, setup.sql, Terraform skeleton | Done | `m0-research-plan` |
 | M1: data foundation + dev-scope ingest | Done | `m1-data-foundation`, which contains M0 |
 | M2: dbt clean layer, LEIE→NPI matching, exclusion filter | Done; both decisions taken (see "M2 results") | `m2-clean-and-matching`, which contains M1 |
-| M3: features and labels | **Done; report delivered, waiting for the owner's go-ahead (see "M3 results")** | `m3-features-labels`, which contains M2 |
-| M4–M8 | Not started | |
+| M3: features and labels | Done; decisions taken (see "M3 results") | `m3-features-labels`, which contains M2 |
+| M4: all years, models, evaluation | **Done; report delivered, waiting for the owner's go-ahead (see "M4 results")** | `m4-models`, which contains M3 |
+| M5–M8 | Not started | |
 
 Branches are local only. Nothing is pushed: the owner's rule is "don't push". Nothing has been merged to `main` yet either; ask the owner before merging.
 
@@ -61,8 +62,9 @@ Branches are local only. Nothing is pushed: the owner's rule is "don't push". No
   | `RAW.NPI_REGISTRY_CACHE` | ~10,100 | every NPI Registry answer; also in S3 `raw/npi_registry_cache/` |
   | seeds `EXCLUSION_TYPES`, `STATE_CODES`, `SPECIALTY_MAP` | | reference tables |
   | views `STG_*` | | staging |
+- M4: RAW holds all 12 CMS years (13,528,933 rows); `ML.TRAINING_SET` holds the last training sample; MLflow tracking in `mlruns/mlflow.db` (local) with artifacts in `s3://<lake>/mlflow/`; model `mpr-fraud-risk@champion` (version 2).
 - Built in M3 (schema FEATURES): `PROVIDER_YEAR_LABELS` and `PROVIDER_YEAR_FEATURES` (3,688,390 rows each), seed `CLEAN.FEATURE_CATALOG` (89 features).
-- Credits used: about 0.45 through M1, about 1.3 in M2 (most of it from flushing the API cache every 200 answers during the 90-minute matching run; now every 2,500), about 0.2 in M3. Total about 2.1 of the trial.
+- Credits used: about 0.45 through M1, about 1.3 in M2 (most of it from flushing the API cache every 200 answers during the 90-minute matching run; now every 2,500), about 0.2 in M3, about 0.3 in M4. Total about 3.2 of the trial.
 
 **Local machine** (macOS, zsh):
 - Installed: uv, Python 3.12 (pinned by uv; the system Python is 3.14), Docker, Terraform 1.17.3, AWS CLI 2.44.
@@ -91,10 +93,11 @@ make dbt-build                     # dbt build on Snowflake (ARGS="--select prov
 make clean-dev                     # dbt -> npi_matching -> dbt; ~5 min when the API cache is warm
 make features-dev                  # features + labels + no-leakage tests (~2 min)
 make feature-examples              # 5 example provider-years in plain English
+make train-all                     # final model (~9 min); make train-all-3y for the sensitivity check
 make dagster-dev                   # UI at http://localhost:3000
 ```
 
-183 Python tests and 86 dbt CI checks pass at the M3 checkpoint; ruff and mypy are clean.
+193 Python tests and 87 dbt CI checks pass at the M4 checkpoint; ruff and mypy are clean.
 
 Terraform commands go through the Makefile, which sets `AWS_PROFILE=mpr` for Terraform only. Pipeline commands take `AWS_PROFILE=mpr-pipeline` from `.env`.
 
@@ -203,18 +206,74 @@ Each feature column has a sentence in `dbt/seeds/feature_catalog.csv`, rendered 
 
 **Open for the owner:**
 1. ~~Confirm that windows holding only a non-fraud exclusion are dropped from training and evaluation (256 provider-years).~~ Confirmed by the owner on 2026-12-15.
-2. The low base rate: keep the brief's 2-year window (recommended for M4, with the 3-year window as a sensitivity check), or change it.
+2. ~~The low base rate: keep the 2-year window?~~ Owner: keep 2 years, report 3 years as a sensitivity check (done in M4).
 
-## Next: M4 (all years, models, evaluation)
+## M4 results (checkpoint, 2026-12-15)
 
-1. Branch `m4-models` from `m3-features-labels`.
-2. Load the remaining CMS years 2013–2020 and 2024 (`DEV_YEARS` → all years; about 9 files, 4 GB CSV). Extend `specialty_map` with older provider-type spellings; the relationships test will list them.
-3. Extend NPI matching to exclusions since 2014-01-01 (`excluded_since`): about 8,300 API calls, about 70 minutes, once.
-4. Training frame in Snowflake: all positives plus 5–10% of negatives with weights, train 2014–2021, validate 2022, test 2023. Only the sample is pulled into Python.
-5. Models: peer-outlier baseline, logistic regression, LightGBM, Isolation Forest.
-   - metrics: precision/recall at 100, 500 and 1%; PR-AUC with bootstrap CI; lift
-   - SHAP reasons through the feature catalog, fairness slices, MLflow, the model card
-6. Then STOP with the results table, CIs, fairness, timings and credits.
+**Data, all 12 CMS years:**
+- 2013–2024: 13,528,933 provider-years, each year equal to the CMS published count. Loaded through the internal stage in about 13 minutes.
+- `specialty_map` gained 37 older and 2024 spellings.
+- Full dbt build: 87 tests pass in 8.4 minutes. The features take 5.3 minutes on XS, and the leakage test at 2014, 2018 and 2022 takes 133 s.
+
+**NPI matching back to 2014:**
+- 13,490 exclusions in scope. Results: high 207, medium 405, low 4,781, none 8,097.
+- About 15,900 new API calls, all cached, with 0 errors.
+- Impostor test on a fresh 500-person sample: 2 wrong "high" and 9 wrong "medium", the same as in M2.
+- About 100 uncertain provider-years per year (1,276 in total) are left out of training and evaluation.
+
+**Labels (2-year window):** positives per year:
+
+| 2013 | 2014 | 2015 | 2016 | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 76 | 78 | 95 | 77 | 91 | 74 | 57 | 68 | 76 | 86 | 62 |
+
+840 in total. 2024 isn't labelable yet.
+
+**Models.** Train 2014–2021 (616 positives, negatives sampled at 10% and weighted), validate 2022, test 2023 (full year, 62 positives). Details are in `docs/results/all_2y.md` and `docs/MODEL_CARD.md`.
+
+| Model | Test PR-AUC (95% CI) | Top 1%: hits of 62 | Lift at 1% |
+|---|---|---:|---:|
+| Peer-outlier rule (baseline) | 0.0001 (0.0001–0.0004) | 2 | 3.2× |
+| Logistic regression | 0.0002 (0.0001–0.0007) | 2 | 3.2× |
+| **LightGBM (main)** | **0.0010 (0.0004–0.0041)** | **14** | **22.6×** |
+| Isolation Forest | 0.0001 (0.0001–0.0003) | 3 | 4.8× |
+
+- **The registered model:** LightGBM is `mpr-fraud-risk` version 2, alias **`champion`**, MLflow run `6dcc622e…`, with its artifacts in `s3://<lake>/mlflow/mpr-all-2y/`. Version 1 is the dev model, tagged `dev-only`.
+- **The strongest signal is a sudden billing collapse** (payment down 70–95% from the year before). Many excluded providers stop billing before the exclusion (arrest, investigation, payment suspension), so the model partly finds providers already in trouble.
+- **Specialty and state are strong inputs.**
+- **Fairness:** top-1% flag rates are 0.5–1.5% across large states, and physicians are flagged at 1.25% vs practitioners 0.72%. Per-group precision rests on 0–8 positives, so it is not statistically distinguishable.
+- **The 3-year window sensitivity check** (train 2014–2020, test 2022): LightGBM's top 1% holds 42 of 127 (33×), PR-AUC 0.0044 (0.0021–0.0145). That is clearly stronger and steadier. The production model keeps the brief's 2-year label; switching is an owner decision.
+- **Dev scope** (train 2021 only) was weak, with lift of 11× at best (`docs/results/dev_2y.md`). Training on 8 years is what made LightGBM useful.
+
+**Cost and timing:**
+- Final training took 8.5 minutes (2-year) and 7.7 minutes (3-year) on the laptop, peak memory 6.6 GB.
+- Snowflake: about 0.3 credits in M4, about 3.2 in total.
+- AWS: the S3 lake grew by about 1.3 GB of Parquet plus the NPI cache and MLflow artifacts, a few cents a month. No hourly resources.
+
+**Decisions taken during M4 (owner):**
+- Keep the 2-year label window and report 3-year as a sensitivity check.
+- Never upgrade the AWS account (see Deviations 7).
+- The "by Provider and Service" dataset is deferred to an optional M5b, loaded through Fargate before the Snowflake trial ends.
+
+**Open for the owner:** go-ahead for M5.
+
+## Next: M5 (scoring, monitoring, live check, export, schedules, one AWS run)
+
+1. Branch `m5-production` from `m4-models`.
+2. **Batch scoring** of every provider for the latest year (2024) with `mpr-fraud-risk@champion`.
+   - Write to `ML.SCORES`: npi, year, score, tier, percentile, top 3 reasons (SHAP sentences), model_version, scored_at.
+   - Tiers by rank, e.g. top 1% = high.
+3. **Monitoring:**
+   - data freshness per source, dbt test results, feature drift (year over year), credits per run
+   - the **live check:** for providers newly excluded in each new LEIE file, the percentile the model ranked them at before. Keep the history.
+4. **Export** serving tables to Postgres (local Docker for now), and the S3 Parquet fallback for after the trial.
+5. **Dagster schedule:** monthly after the 10th (LEIE update), plus a monthly check for a new CMS year.
+6. **Container + Terraform:**
+   - Package the pipeline as an image (ECR); EventBridge triggers a Fargate task in a public subnet, with no NAT. Size the task at about 8 GB for scoring.
+   - MLflow tracking needs a home reachable from Fargate (SQLite file synced via S3, or Postgres).
+   - Show the plan and monthly cost before applying.
+7. Run it once in AWS end to end. Then STOP with the logs, duration and cost.
+8. Optional M5b afterwards: the "by Provider and Service" dataset (service-mix features), loaded through Fargate.
 
 ## Working with the owner
 
