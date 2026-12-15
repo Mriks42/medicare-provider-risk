@@ -170,12 +170,16 @@ def score_year(
     score = np.asarray(model.predict_proba(x)[:, 1], dtype=np.float64)
     ranks = competition_rank(score)
     tiers = assign_tiers(ranks)
-    reasons: list[list[dict[str, Any]]] = []
+    # Reasons as JSON text chunk by chunk: a year of reason dicts would hold ~1 GB of objects.
+    top_reason: list[str | None] = []
+    reasons_json: list[str] = []
     for start in range(0, len(df), chunk_rows):
         part = df.iloc[start : start + chunk_rows]
-        reasons += reasons_for_rows(
+        for r in reasons_for_rows(
             contributions(model, part[features.all]), part, features.all, catalog, n_reasons
-        )
+        ):
+            top_reason.append(r[0]["sentence"] if r else None)
+            reasons_json.append(json.dumps(r, separators=(",", ":"), allow_nan=False))
     out = pd.DataFrame(
         {
             "npi": df["npi"].astype(str).to_numpy(),
@@ -185,8 +189,8 @@ def score_year(
             "n_scored": np.full(len(df), len(df), dtype=np.int64),
             "percentile": percentile_from_rank(ranks),
             "tier": tiers.astype(str),
-            "top_reason": [r[0]["sentence"] if r else None for r in reasons],
-            "reasons": [json.dumps(r, separators=(",", ":")) for r in reasons],
+            "top_reason": top_reason,
+            "reasons": reasons_json,
         }
     )
     cutoffs = dict(tier_cutoffs(len(df)))
