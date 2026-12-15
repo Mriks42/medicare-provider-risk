@@ -255,12 +255,17 @@ Each feature column has a sentence in `dbt/seeds/feature_catalog.csv`, rendered 
 - Never upgrade the AWS account (see Deviations 7).
 - The "by Provider and Service" dataset is deferred to an optional M5b, loaded through Fargate before the Snowflake trial ends.
 
-**Open for the owner:** go-ahead for M5.
+**Open for the owner:**
+- The go-ahead for M5. The owner said to start it later.
+- Whether to push to GitHub, and how. Nothing is pushed; `m4-models` holds all the work.
 
 ## Next: M5 (scoring, monitoring, live check, export, schedules, one AWS run)
 
 1. Branch `m5-production` from `m4-models`.
-2. **Batch scoring** of every provider for the latest year (2024) with `mpr-fraud-risk@champion`.
+2. **Batch scoring** with `mpr-fraud-risk@champion` of **2022, 2023 and 2024** (owner, 2026-12-15).
+   - 2024 is the official risk list.
+   - 2022–2023 are out-of-sample, for each provider's risk history and the live check.
+   - 2013–2021 are not scored: the model trained on them. An honest history there needs a walk-forward backtest, which is an optional later add-on.
    - Write to `ML.SCORES`: npi, year, score, tier, percentile, top 3 reasons (SHAP sentences), model_version, scored_at.
    - Tiers by rank, e.g. top 1% = high.
 3. **Monitoring:**
