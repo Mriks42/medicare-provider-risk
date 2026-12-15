@@ -28,15 +28,26 @@ module "monitoring" {
   budget_alert_email = var.budget_alert_email
 }
 
-# Secrets and IAM in M1; ECS task and schedule in M5.
+# Secrets and IAM in M1; ECS task, monthly schedule and failure alerts in M5.
 module "data_pipeline" {
   source = "../../modules/data-pipeline"
 
-  name_prefix     = local.name_prefix
-  lake_bucket_arn = module.storage.lake_bucket_arn
+  name_prefix        = local.name_prefix
+  lake_bucket_arn    = module.storage.lake_bucket_arn
+  lake_bucket_name   = module.storage.lake_bucket_name
+  ecr_repository_url = module.storage.ecr_repository_urls["pipeline"]
+  ecr_repository_arn = module.storage.ecr_repository_arns["pipeline"]
+  image_tag          = var.pipeline_image_tag
+  snowflake_account  = var.snowflake_account
+  subnet_ids         = module.network.public_subnet_ids
+  security_group_id  = module.network.pipeline_security_group_id
+  alerts_topic_arn   = module.monitoring.alerts_topic_arn
+  schedule_enabled   = var.pipeline_schedule_enabled
+  task_cpu           = var.pipeline_task_cpu
+  task_memory        = var.pipeline_task_memory
 }
 
-# VPC, subnets, S3 gateway endpoint, security groups (M5). No NAT gateway.
+# VPC, public/private subnets, S3 gateway endpoint, pipeline security group (M5). No NAT gateway.
 module "network" {
   source = "../../modules/network"
 

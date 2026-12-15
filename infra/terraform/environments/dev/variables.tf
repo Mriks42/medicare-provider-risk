@@ -62,3 +62,33 @@ variable "github_repository" {
   type        = string
   default     = ""
 }
+
+variable "pipeline_image_tag" {
+  description = "Pipeline image tag in ECR (a git commit). Empty: no task definition and no schedule. `make tf-plan PIPELINE_TAG=<commit>` sets it."
+  type        = string
+  default     = ""
+}
+
+variable "snowflake_account" {
+  description = "Snowflake account identifier (ORG-ACCOUNT) for the pipeline task. Same value as SNOWFLAKE_ACCOUNT in .env."
+  type        = string
+  default     = ""
+}
+
+variable "pipeline_schedule_enabled" {
+  description = "Whether EventBridge starts the pipeline monthly (12th, 09:00 UTC)."
+  type        = bool
+  default     = true
+}
+
+variable "pipeline_task_cpu" {
+  description = "Pipeline task CPU units (2048 = 2 vCPU)."
+  type        = number
+  default     = 2048
+}
+
+variable "pipeline_task_memory" {
+  description = "Pipeline task memory in MiB."
+  type        = number
+  default     = 8192
+}

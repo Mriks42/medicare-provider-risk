@@ -17,3 +17,28 @@ output "pipeline_local_role_arn" {
   description = "Role the laptop assumes for pipeline runs (AWS profile mpr-pipeline)."
   value       = aws_iam_role.pipeline_local.arn
 }
+
+output "cluster_name" {
+  description = "ECS cluster of the pipeline task (and of the app services in M8)."
+  value       = aws_ecs_cluster.this.name
+}
+
+output "cluster_arn" {
+  description = "ECS cluster ARN."
+  value       = aws_ecs_cluster.this.arn
+}
+
+output "task_definition_arn" {
+  description = "Pipeline task definition (with revision); empty until an image tag is set."
+  value       = local.task_enabled ? aws_ecs_task_definition.pipeline[0].arn : ""
+}
+
+output "log_group_name" {
+  description = "CloudWatch log group of the pipeline task."
+  value       = aws_cloudwatch_log_group.pipeline.name
+}
+
+output "schedule_rule_name" {
+  description = "EventBridge rule that starts the monthly run; empty until an image tag is set."
+  value       = local.task_enabled ? aws_cloudwatch_event_rule.monthly[0].name : ""
+}

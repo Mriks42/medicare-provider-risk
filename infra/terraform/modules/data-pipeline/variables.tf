@@ -8,6 +8,54 @@ variable "lake_bucket_arn" {
   type        = string
 }
 
+variable "lake_bucket_name" {
+  description = "Name of the data lake bucket (LAKE_BUCKET in the task)."
+  type        = string
+  default     = ""
+}
+
+variable "ecr_repository_url" {
+  description = "ECR repository URL of the pipeline image."
+  type        = string
+  default     = ""
+}
+
+variable "ecr_repository_arn" {
+  description = "ECR repository ARN of the pipeline image (the execution role may pull only from it)."
+  type        = string
+  default     = ""
+}
+
+variable "image_tag" {
+  description = "Pipeline image tag (a git commit) to run. Empty: no task definition and no schedule."
+  type        = string
+  default     = ""
+}
+
+variable "snowflake_account" {
+  description = "Snowflake account identifier (ORG-ACCOUNT). Not a secret; the key is in Secrets Manager."
+  type        = string
+  default     = ""
+}
+
+variable "subnet_ids" {
+  description = "Public subnets for the task (it gets a public IP; there is no NAT)."
+  type        = list(string)
+  default     = []
+}
+
+variable "security_group_id" {
+  description = "Security group of the task (no inbound, HTTPS out)."
+  type        = string
+  default     = ""
+}
+
+variable "alerts_topic_arn" {
+  description = "SNS topic for failure alerts. Empty: no alerts."
+  type        = string
+  default     = ""
+}
+
 variable "schedule_expression" {
   description = "EventBridge schedule for the monthly run. LEIE is posted around the 10th; run on the 12th at 09:00 UTC."
   type        = string
@@ -15,19 +63,25 @@ variable "schedule_expression" {
 }
 
 variable "schedule_enabled" {
-  description = "Whether the monthly EventBridge schedule is active. Turned on in M5."
+  description = "Whether the monthly EventBridge schedule is active."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "task_cpu" {
   description = "Fargate task CPU units for the pipeline (1024 = 1 vCPU)."
   type        = number
-  default     = 1024
+  default     = 2048
 }
 
 variable "task_memory" {
-  description = "Fargate task memory (MiB) for the pipeline."
+  description = "Fargate task memory (MiB). Scoring a year holds about 1.3 M provider-years in memory."
   type        = number
-  default     = 4096
+  default     = 8192
+}
+
+variable "log_retention_days" {
+  description = "CloudWatch log retention for the pipeline task."
+  type        = number
+  default     = 30
 }

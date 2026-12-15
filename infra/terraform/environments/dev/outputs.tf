@@ -42,3 +42,20 @@ output "budget_name" {
   description = "Monthly AWS budget."
   value       = module.monitoring.budget_name
 }
+
+output "pipeline_task" {
+  description = "What `make pipeline-run-aws` needs to start the pipeline task by hand."
+  value = {
+    cluster         = module.data_pipeline.cluster_name
+    task_definition = module.data_pipeline.task_definition_arn
+    subnets         = module.network.public_subnet_ids
+    security_group  = module.network.pipeline_security_group_id
+    log_group       = module.data_pipeline.log_group_name
+    schedule_rule   = module.data_pipeline.schedule_rule_name
+  }
+}
+
+output "alerts_topic_arn" {
+  description = "SNS topic for pipeline alerts (confirm the email subscription once)."
+  value       = module.monitoring.alerts_topic_arn
+}

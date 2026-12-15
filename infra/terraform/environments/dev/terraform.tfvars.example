@@ -18,3 +18,8 @@ snowflake_storage_external_id      = ""
 
 # M8: GitHub repository allowed to deploy via OIDC, as owner/name.
 github_repository = ""
+
+# M5: the pipeline task. The Snowflake account identifier is the same as in .env (not a secret).
+# The image tag is passed by `make tf-plan PIPELINE_TAG=<commit>`; leave it out of this file.
+snowflake_account         = ""
+pipeline_schedule_enabled = true

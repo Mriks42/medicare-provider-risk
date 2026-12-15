@@ -4,7 +4,7 @@
 #   - AWS Budgets monthly cost budget, measured WITHOUT credits so it shows real
 #     usage. Email at 50%, 80% and 100% of actual spend and 100% of forecast.
 #   M5
-#   - SNS topic + email subscription for alarms; pipeline task failure -> SNS
+#   - SNS topic + email subscription for alerts (pipeline task failure, schedule failure)
 #   M8
 #   - Worker errors (log metric filter) and API 5xx (API Gateway) alarms -> SNS
 
@@ -48,4 +48,55 @@ resource "aws_budgets_budget" "monthly" {
       subscriber_email_addresses = [var.budget_alert_email]
     }
   }
+}
+
+# ---------------------------------------------------------------------------
+# Alerts (M5): one SNS topic, email subscription. The address must confirm the
+# subscription from the email AWS sends before any alert is delivered.
+# ---------------------------------------------------------------------------
+data "aws_caller_identity" "current" {}
+
+resource "aws_sns_topic" "alerts" {
+  name = "${var.name_prefix}-alerts"
+}
+
+resource "aws_sns_topic_subscription" "alerts_email" {
+  topic_arn = aws_sns_topic.alerts.arn
+  protocol  = "email"
+  endpoint  = coalesce(var.alert_email, var.budget_alert_email)
+}
+
+data "aws_iam_policy_document" "alerts" {
+  statement {
+    sid       = "AccountOwner"
+    actions   = ["SNS:GetTopicAttributes", "SNS:SetTopicAttributes", "SNS:Subscribe", "SNS:Publish", "SNS:ListSubscriptionsByTopic"]
+    resources = [aws_sns_topic.alerts.arn]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
+    }
+  }
+
+  statement {
+    sid       = "EventBridgeAndCloudWatch"
+    actions   = ["SNS:Publish"]
+    resources = [aws_sns_topic.alerts.arn]
+
+    principals {
+      type        = "Service"
+      identifiers = ["events.amazonaws.com", "cloudwatch.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.current.account_id]
+    }
+  }
+}
+
+resource "aws_sns_topic_policy" "alerts" {
+  arn    = aws_sns_topic.alerts.arn
+  policy = data.aws_iam_policy_document.alerts.json
 }

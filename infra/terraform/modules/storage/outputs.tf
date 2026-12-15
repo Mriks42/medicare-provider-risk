@@ -22,3 +22,8 @@ output "ecr_repository_urls" {
   description = "ECR repository URLs by short name."
   value       = { for k, r in aws_ecr_repository.this : k => r.repository_url }
 }
+
+output "ecr_repository_arns" {
+  description = "ECR repository ARNs by short name (for least-privilege pull policies)."
+  value       = { for k, r in aws_ecr_repository.this : k => r.arn }
+}

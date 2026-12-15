@@ -8,10 +8,10 @@
 #   - IAM role <name_prefix>-pipeline-local, assumable only by principals in this
 #     account, so laptop runs in M1-M4 are least-privilege too (AWS profile
 #     "mpr-pipeline" with role_arn + source_profile = mpr).
-#   M5
+#   M5 (task.tf)
 #   - ECS cluster, log group, task execution role, task role, ARM64 task definition,
 #     EventBridge rule -> ecs:RunTask in a public subnet with a public IP,
-#     task-failure rule -> monitoring SNS.
+#     task-failure rule and schedule-failure alarm -> monitoring SNS.
 
 terraform {
   required_providers {

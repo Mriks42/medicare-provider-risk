@@ -13,3 +13,9 @@ variable "budget_alert_email" {
   description = "Email address for budget and alarm notifications. Set it in terraform.tfvars (git-ignored)."
   type        = string
 }
+
+variable "alert_email" {
+  description = "Email for pipeline alerts. Empty: the budget alert address."
+  type        = string
+  default     = ""
+}
