@@ -4,7 +4,15 @@ version = "0.1.0"
 description = "Medicare Provider Risk ML: feature text, training, evaluation and explanations."
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "lightgbm>=4.7.0",
+    "mlflow-skinny>=3.18.1",
     "mpr-common",
+    "numpy>=2.5.5",
+    "optuna>=5.1.0",
+    "pandas>=3.1.2",
+    "scikit-learn>=1.10.0",
+    "shap>=0.54.1",
+    "skops>=0.16.0",
     "snowflake-connector-python",
 ]
 

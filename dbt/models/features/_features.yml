@@ -55,6 +55,12 @@ models:
       - expression_is_true:
           arguments:
             expression: "not (uncertain_match and label = 1)"
+      - expression_is_true:
+          arguments:
+            # 3-year sensitivity labels: complete windows only, and a 2-year positive stays positive
+            expression: >-
+              (label_3y is null) = (not window_complete_3y)
+              and (label is distinct from 1 or label_3y is null or label_3y = 1)
     columns:
       - name: label
         data_tests:

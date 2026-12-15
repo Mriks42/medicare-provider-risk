@@ -30,7 +30,7 @@ DBT_ENV := set -a && . ./.env && set +a && \
 DBT := cd dbt && uv run dbt
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test lint dagster-dev ingest-dev clean-dev features-dev feature-examples dbt-ci dbt-parse dbt-build dbt-fixtures tf-outputs tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down
+.PHONY: help setup test lint dagster-dev ingest-dev clean-dev features-dev train-dev train-all train-all-3y feature-examples dbt-ci dbt-parse dbt-build dbt-fixtures tf-outputs tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -76,6 +76,15 @@ dbt-parse: ## Write dbt/target/manifest.json (Dagster reads it to build the dbt 
 
 dbt-build: ## dbt build on Snowflake (ARGS="--select provider_year" to narrow it)
 	$(DBT_ENV) $(DBT) build --target snowflake --profiles-dir . $(ARGS)
+
+train-dev: ## Train + evaluate the 4 models on 2021/2022/2023; MLflow; docs/results/dev_2y.md
+	uv run python -m mpr_ml.train --scope dev
+
+train-all: ## Train 2014-2021, validate 2022, test 2023; registers the LightGBM model
+	uv run python -m mpr_ml.train --scope all --trials 30
+
+train-all-3y: ## 3-year label window sensitivity check (train 2014-2020, valid 2021, test 2022)
+	uv run python -m mpr_ml.train --scope all --window 3 --trials 30
 
 feature-examples: ## Print 5 example provider-years in plain English (Snowflake)
 	uv run python -m mpr_ml.show_examples
