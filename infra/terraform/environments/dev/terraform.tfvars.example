@@ -1,0 +1,20 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+
+region         = "us-east-2"
+aws_account_id = "" # 12 digits; the provider refuses any other account once set
+owner          = "your-name-or-team"
+
+# AWS Budgets: monthly limit in USD (actual spend, credits excluded).
+# Email alerts go out at 50%, 80% and 100% of actual spend and 100% of forecast.
+budget_limit_usd   = 25
+budget_alert_email = "you@example.com"
+
+# Keep false except while the app is deployed (M8). make app-up / app-down toggle this.
+app_enabled = false
+
+# Filled in during the Snowflake storage-integration handshake (setup.sql Part B, M1).
+snowflake_storage_aws_iam_user_arn = ""
+snowflake_storage_external_id      = ""
+
+# M8: GitHub repository allowed to deploy via OIDC, as owner/name.
+github_repository = ""

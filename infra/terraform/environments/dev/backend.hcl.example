@@ -1,0 +1,6 @@
+# Written by `make tf-bootstrap` as backend.hcl (git-ignored). Shown here for reference.
+bucket       = "mpr-tfstate-<account_id>-us-east-2"
+key          = "medicare-provider-risk/dev/terraform.tfstate"
+region       = "us-east-2"
+use_lockfile = true
+encrypt      = true
