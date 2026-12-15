@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 import snowflake.connector
 
-from mpr_common.settings import get_settings
+from mpr_common.settings import get_settings, materialize_private_key
 from mpr_ml.feature_text import load_catalog
 
 CATEGORICAL = ["specialty", "specialty_group", "state", "state_kind", "ruca_class"]
@@ -71,6 +71,7 @@ def feature_set() -> FeatureSet:
 
 
 def connect() -> Any:
+    materialize_private_key()
     s = get_settings()
     return snowflake.connector.connect(
         account=s.snowflake_account,
@@ -110,6 +111,15 @@ def eval_year_sql(split: Split, features: FeatureSet, year: int) -> str:
     return f"{_select(split, features)} and f.data_year = {year}"
 
 
+def scoring_sql(features: FeatureSet, year: int) -> str:
+    """Every provider-year of one data year: scoring has no label filter and no sampling."""
+    cols = ", ".join(f"f.{c}" for c in features.all)
+    return (
+        f"select f.npi, f.data_year, {cols} "
+        f"from MPR.FEATURES.PROVIDER_YEAR_FEATURES f where f.data_year = {int(year)}"
+    )
+
+
 def _tables_version(cur: Any) -> str:
     cur.execute(
         "select listagg(table_name || ':' || last_altered::varchar, ',') "
@@ -140,7 +150,8 @@ def prepare(df: pd.DataFrame, features: FeatureSet) -> pd.DataFrame:
         out[c] = pd.to_numeric(out[c].astype("float64"), errors="coerce").astype(np.float32)
     for c in features.categorical:
         out[c] = out[c].astype("category")
-    out["label"] = out["label"].astype(np.int8)
+    if "label" in out:  # scoring frames have no label
+        out["label"] = out["label"].astype(np.int8)
     if "weight" in out:
         out["weight"] = out["weight"].astype(np.float64)
     return out
