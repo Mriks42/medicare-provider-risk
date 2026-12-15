@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import lightgbm as lgb
 import numpy as np
@@ -18,6 +19,7 @@ from mpr_ml.scoring import (
     competition_rank,
     contributions,
     feature_drift,
+    files_hash,
     fingerprint,
     percentile_from_rank,
     psi,
@@ -194,8 +196,23 @@ def test_reports_lose_nan_so_postgres_jsonb_accepts_them() -> None:
     json.dumps(clean, allow_nan=False)  # strict JSON now
 
 
-def test_fingerprint_changes_with_the_model_or_the_features_only() -> None:
-    base = fingerprint(["m", "2", "run"], [2023, 2024], [(2023, 10, 123), (2024, 11, 456)])
-    assert base == fingerprint(["m", "2", "run"], [2023, 2024], [(2023, 10, 123), (2024, 11, 456)])
-    assert base != fingerprint(["m", "3", "run2"], [2023, 2024], [(2023, 10, 123), (2024, 11, 456)])
-    assert base != fingerprint(["m", "2", "run"], [2023, 2024], [(2023, 10, 123), (2024, 11, 457)])
+def test_fingerprint_changes_with_the_model_inputs_or_feature_code_only() -> None:
+    inputs = [(2023, 10, 123), (2024, 11, 456)]
+    base = fingerprint(["m", "2", "run"], [2024], inputs, "code-1")
+    assert base == fingerprint(["m", "2", "run"], [2024], list(inputs), "code-1")
+    assert base != fingerprint(["m", "3", "run2"], [2024], inputs, "code-1")
+    assert base != fingerprint(
+        ["m", "2", "run"], [2024], [(2023, 10, 123), (2024, 11, 457)], "code-1"
+    )
+    assert base != fingerprint(["m", "2", "run"], [2024], inputs, "code-2")
+
+
+def test_files_hash_depends_on_contents_not_paths(tmp_path: Path) -> None:
+    a, b = tmp_path / "a" / "f.sql", tmp_path / "b" / "f.sql"
+    a.parent.mkdir()
+    b.parent.mkdir()
+    a.write_text("select 1")
+    b.write_text("select 1")
+    assert files_hash([a]) == files_hash([b])
+    b.write_text("select 2")
+    assert files_hash([a]) != files_hash([b])

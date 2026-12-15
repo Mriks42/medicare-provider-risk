@@ -233,17 +233,41 @@ def scoring_years(
 
 
 def fingerprint(
-    model_ids: Sequence[str], years: Sequence[int], feature_hashes: Sequence[Sequence[Any]]
+    model_ids: Sequence[str],
+    years: Sequence[int],
+    input_hashes: Sequence[Sequence[Any]],
+    feature_code_hash: str,
 ) -> str:
-    """Identity of a scoring run's inputs: model, years, feature values, scoring code, tiers."""
+    """Identity of a scoring run's INPUTS: model, years, the billing rows the features are built
+    from, the feature code, the scoring code and the tiers.
+
+    Not the feature values themselves: a dbt rebuild recomputes peer statistics with parallel
+    floating-point sums, so ~450 values per year change in the last bit (scores move by ~1e-19,
+    no rank changes) and a hash of the feature table would differ every month.
+    """
     payload = {
         "model": list(model_ids),
         "years": list(years),
-        "features": [[str(v) for v in row] for row in feature_hashes],
+        "inputs": [[str(v) for v in row] for row in input_hashes],
+        "feature_code": feature_code_hash,
         "scoring_version": SCORING_VERSION,
         "tiers": [list(t) for t in TIERS],
     }
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+def files_hash(paths: Sequence[Any]) -> str:
+    """SHA-256 over the contents of the given files, in order. Paths are left out on purpose:
+    they differ between the laptop and the container, the contents don't."""
+    h = hashlib.sha256()
+    for path in paths:
+        h.update(b"\0")
+        try:
+            with open(path, "rb") as f:
+                h.update(f.read())
+        except FileNotFoundError:
+            h.update(b"<missing>")
+    return h.hexdigest()
 
 
 # ---------------------------------------------------------------------------

@@ -37,7 +37,7 @@ SERVING_TABLES: dict[str, TableSpec] = {
         ),
         TableSpec(
             "provider_scores",
-            "Risk history: every scored provider-year in every scoring run (no reasons).",
+            "Risk history: every provider-year of the latest complete run of each model version.",
             primary_key=("score_run_id", "npi", "data_year"),
             indexes=(("npi",),),
         ),

@@ -5,8 +5,14 @@ M4 champion: 2022 = its validation year, 2023 = its test year, 2024 = the offici
 Years the model trained on are never scored: those scores would look better than they are.
 
 A scoring run is skipped when nothing it depends on changed since the last complete run: same
-model version, same feature values (Snowflake HASH_AGG per year), same scoring code. Monthly LEIE
-updates change labels, not features, so most monthly runs reuse the existing scores.
+model version, same billing inputs (Snowflake HASH_AGG of CLEAN.PROVIDER_YEAR for the scored years
+and the year before), same feature code (dbt SQL, macros, catalog), same scoring code. Monthly LEIE
+updates change labels, not features, so most monthly runs reuse the existing scores. (Hashing the
+feature table itself doesn't work: each dbt rebuild changes some float values in the last bit.)
+
+Memory: one year is fetched as Arrow with float32 numerics and freed before the next one, so a
+run peaks around 3-4 GB (the Fargate task has 8 GB). A killed run leaves score rows without a
+SCORE_RUNS row; the next run deletes them.
 
 Assets (one per table, so dbt can depend on each):
   provider_scores  MPR.ML.SCORES       one row per (score_run_id, npi, data_year); appended
@@ -15,6 +21,7 @@ Assets (one per table, so dbt can depend on each):
   feature_drift    MPR.OPS.FEATURE_DRIFT  PSI per feature, latest scored year vs the year before
 """
 
+import gc
 import json
 import time
 import uuid
@@ -30,19 +37,20 @@ from dagster_snowflake import SnowflakeResource
 from pydantic import Field
 
 from mpr_common.settings import get_settings
-from mpr_ml.data import FeatureSet, feature_set, prepare, scoring_sql
+from mpr_ml.data import FeatureSet, feature_set, fetch_scoring_frame
 from mpr_ml.feature_text import load_catalog
 from mpr_ml.registry import Champion, load_champion
 from mpr_ml.scoring import (
     SCORING_VERSION,
     drift_level,
     feature_drift,
+    files_hash,
     fingerprint,
     psi,
     score_year,
     scoring_years,
 )
-from mpr_pipeline.assets.dbt import mpr_dbt_assets
+from mpr_pipeline.assets.dbt import DBT_PROJECT_DIR, mpr_dbt_assets
 from mpr_pipeline.assets.loading import markdown_table
 from mpr_pipeline.ops_tables import (
     DRIFT_COLUMNS,
@@ -106,11 +114,16 @@ def _record_model(cur: Any, champion: Champion, features: FeatureSet) -> None:
     )
 
 
-def _fetch_year(cur: Any, features: FeatureSet, year: int) -> pd.DataFrame:
-    cur.execute(scoring_sql(features, year))
-    df = cur.fetch_pandas_all()
-    df.columns = [c.lower() for c in df.columns]
-    return prepare(df, features)
+# The code that turns billing rows into features and reasons (scoring re-runs when it changes).
+FEATURE_CODE = [
+    DBT_PROJECT_DIR / "models" / "features" / "provider_year_features.sql",
+    DBT_PROJECT_DIR / "macros" / "features.sql",
+    DBT_PROJECT_DIR / "macros" / "portable.sql",
+    DBT_PROJECT_DIR / "seeds" / "feature_catalog.csv",
+    DBT_PROJECT_DIR / "dbt_project.yml",
+]
+INPUTS_TABLE = "MPR.CLEAN.PROVIDER_YEAR"
+ORPHAN_AGE_HOURS = 6
 
 
 def _run_row(
@@ -220,13 +233,23 @@ def _score(
             raise dg.Failure(str(e)) from e
         if not years:
             raise dg.Failure(f"no feature years after {champion.last_train_year} to score")
-        year_list = ", ".join(str(y) for y in years)
+        # rows of runs that were killed before they could clean up after themselves
         cur.execute(
-            f"SELECT DATA_YEAR, COUNT(*), HASH_AGG(*) FROM {FEATURES_TABLE} "
-            f"WHERE DATA_YEAR IN ({year_list}) GROUP BY 1 ORDER BY 1"
+            f"DELETE FROM {SCORES_TABLE} WHERE SCORE_RUN_ID NOT IN "
+            f"(SELECT SCORE_RUN_ID FROM {SCORE_RUNS_TABLE}) "
+            f"AND SCORED_AT < DATEADD('hour', -{ORPHAN_AGE_HOURS}, CURRENT_TIMESTAMP())"
+        )
+        if cur.rowcount:
+            context.log.info(f"removed {cur.rowcount:,} score rows of unfinished runs")
+        # features of year t use billing years t and t-1
+        cur.execute(
+            f"SELECT DATA_YEAR, COUNT(*), HASH_AGG(*) FROM {INPUTS_TABLE} "
+            f"WHERE DATA_YEAR BETWEEN {min(years) - 1} AND {max(years)} GROUP BY 1 ORDER BY 1"
         )
         model_ids = [champion.name, champion.version, champion.run_id]
-        print_ = fingerprint(model_ids, years, [tuple(r) for r in cur.fetchall()])
+        print_ = fingerprint(
+            model_ids, years, [tuple(r) for r in cur.fetchall()], files_hash(FEATURE_CODE)
+        )
         cur.execute(
             f"SELECT SCORE_RUN_ID, FINGERPRINT FROM {SCORE_RUNS_TABLE} "
             "WHERE STATUS = 'complete' ORDER BY FINISHED_AT DESC LIMIT 1"
@@ -235,7 +258,7 @@ def _score(
         _record_model(cur, champion, features)
 
         if last and last[1] == print_ and not config.force:
-            context.log.info(f"model and features unchanged since scoring run {last[0]}: skipped")
+            context.log.info(f"model and inputs unchanged since scoring run {last[0]}: skipped")
             return {
                 "skipped": True,
                 "reused_score_run_id": last[0],
@@ -252,7 +275,7 @@ def _score(
         try:
             for year in years:
                 t = time.monotonic()
-                df = _fetch_year(cur, features, year)
+                df = fetch_scoring_frame(cur, features, year)
                 fetch_s = time.monotonic() - t
                 scored = score_year(champion.model, df, features, catalog, data_year=year)
                 out = scored.frame
@@ -278,10 +301,12 @@ def _score(
                 summary.append(row)
                 details["years"][str(year)] = {**row, "cutoffs": scored.cutoffs}
                 context.log.info(f"scored {year}: {row}")
-                frames[year] = df[features.numeric]
+                frames[year] = df[features.numeric].copy()
                 scores_by_year[year] = out["score"].to_numpy()
                 for old in [y for y in frames if y < year - 1]:  # keep what drift needs
                     del frames[old], scores_by_year[old]
+                del df, scored, out  # free this year before fetching the next
+                gc.collect()
         except Exception:
             cur.execute(f"DELETE FROM {SCORES_TABLE} WHERE SCORE_RUN_ID = %s", (score_run_id,))
             write_rows(

@@ -111,6 +111,29 @@ def eval_year_sql(split: Split, features: FeatureSet, year: int) -> str:
     return f"{_select(split, features)} and f.data_year = {year}"
 
 
+def fetch_scoring_frame(cur: Any, features: FeatureSet, year: int) -> pd.DataFrame:
+    """One data year, ready to score, with little memory: numerics become float32 in Arrow,
+    before pandas sees them (a year is ~1.3 M rows x 94 columns; float64 pandas plus a
+    prepare() copy peaked at ~3.7 GB, this stays near 1 GB)."""
+    import pyarrow as pa
+    import pyarrow.compute as pc
+
+    cur.execute(scoring_sql(features, year))
+    table = cur.fetch_arrow_all()
+    if table is None:  # no rows
+        return pd.DataFrame(columns=["npi", "data_year", *features.all])
+    table = table.rename_columns([c.lower() for c in table.column_names])
+    numeric = set(features.numeric)
+    for i, name in enumerate(table.column_names):
+        if name in numeric:
+            table = table.set_column(i, name, pc.cast(table.column(i), pa.float32()))
+    df = table.to_pandas(self_destruct=True)
+    del table
+    for c in features.categorical:
+        df[c] = df[c].astype("category")
+    return df
+
+
 def scoring_sql(features: FeatureSet, year: int) -> str:
     """Every provider-year of one data year: scoring has no label filter and no sampling."""
     cols = ", ".join(f"f.{c}" for c in features.all)

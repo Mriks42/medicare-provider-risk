@@ -101,6 +101,18 @@ def estimate_credits(cur: Any, settings: Settings, start: datetime, end: datetim
     return round(warehouse_seconds(intervals) / 3600 * rate, 4)
 
 
+LOST_AFTER_HOURS = 6
+
+
+def mark_lost_runs(cur: Any) -> None:
+    """A process killed from outside (out of memory, task stopped) never records its end."""
+    cur.execute(
+        f"update {RUNS_TABLE} set status = 'lost', error = coalesce(error, "
+        "'no end recorded: the process was killed (for example out of memory) or crashed') "
+        f"where status = 'running' and started_at < dateadd('hour', -{LOST_AFTER_HOURS}, current_timestamp())"
+    )
+
+
 def backfill_metered(cur: Any, settings: Settings) -> int:
     """Credits from WAREHOUSE_METERING_HISTORY for finished runs old enough to be metered.
 
@@ -213,6 +225,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         cur = conn.cursor()
         cur.execute(f"ALTER SESSION SET QUERY_TAG = 'mpr:{run_key}:run'")
         ensure_runs_table(cur)
+        mark_lost_runs(cur)
         try:
             n = backfill_metered(cur, settings)
             if n:

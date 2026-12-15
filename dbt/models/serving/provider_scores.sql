@@ -1,11 +1,13 @@
--- Risk history: every provider-year from every complete scoring run (reasons only in provider_risk).
--- The profile page shows a provider's percentile per data year and how it moved between model
--- versions.
+-- Risk history: every provider-year of the latest complete scoring run of each model version
+-- (reasons only in provider_risk). The profile page shows a provider's percentile per data year
+-- and how it moved between model versions. ML.SCORES keeps every run; re-scoring the same model
+-- (e.g. after a new CMS year) supersedes that version's earlier run here.
 
 with runs as (
     select score_run_id, model_version, finished_at
     from {{ source('ml', 'score_runs') }}
     where status = 'complete'
+    qualify row_number() over (partition by model_version order by finished_at desc) = 1
 )
 
 select
