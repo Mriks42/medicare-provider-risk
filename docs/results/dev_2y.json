@@ -1,0 +1,844 @@
+{
+  "split": {
+    "name": "dev",
+    "label_window_years": 2,
+    "train_years": [
+      2021
+    ],
+    "valid_year": 2022,
+    "test_year": 2023,
+    "neg_rate": 0.1
+  },
+  "data": {
+    "train_rows": 119919,
+    "train_positives": 76,
+    "valid_rows": 1230085,
+    "valid_positives": 86,
+    "test_rows": 1259128,
+    "test_positives": 62,
+    "features": 89
+  },
+  "results": {
+    "baseline": {
+      "valid_pr_auc": 0.00027827236565832527,
+      "test": {
+        "n": 1259128,
+        "positives": 62,
+        "base_rate": 4.9240426708007446e-05,
+        "pr_auc": 0.00012136452246677057,
+        "pr_auc_ci": [
+          6.978057244659434e-05,
+          0.0003718319188912168
+        ],
+        "at_k": {
+          "top_100": {
+            "k": 100,
+            "hits": 0.0,
+            "precision": 0.0,
+            "precision_ci_low": 0.0,
+            "precision_ci_high": 0.0,
+            "recall": 0.0,
+            "lift": 0.0
+          },
+          "top_500": {
+            "k": 500,
+            "hits": 0.0,
+            "precision": 0.0,
+            "precision_ci_low": 0.0,
+            "precision_ci_high": 0.0,
+            "recall": 0.0,
+            "lift": 0.0
+          },
+          "top_1pct": {
+            "k": 12591,
+            "hits": 2.0,
+            "precision": 0.00015884361845762846,
+            "precision_ci_low": 0.0,
+            "precision_ci_high": 0.0003990282745820688,
+            "recall": 0.03225806451612903,
+            "lift": 3.225878187440594
+          }
+        }
+      },
+      "params": {},
+      "fit_seconds": 0.0
+    },
+    "logistic_regression": {
+      "valid_pr_auc": 0.0004912202341323733,
+      "test": {
+        "n": 1259128,
+        "positives": 62,
+        "base_rate": 4.9240426708007446e-05,
+        "pr_auc": 0.00024097874575889047,
+        "pr_auc_ci": [
+          0.00014099384427873778,
+          0.0005329129868363057
+        ],
+        "at_k": {
+          "top_100": {
+            "k": 100,
+            "hits": 0.0,
+            "precision": 0.0,
+            "precision_ci_low": 0.0,
+            "precision_ci_high": 0.0,
+            "recall": 0.0,
+            "lift": 0.0
+          },
+          "top_500": {
+            "k": 500,
+            "hits": 0.0,
+            "precision": 0.0,
+            "precision_ci_low": 0.0,
+            "precision_ci_high": 0.0,
+            "recall": 0.0,
+            "lift": 0.0
+          },
+          "top_1pct": {
+            "k": 12591,
+            "hits": 7.0,
+            "precision": 0.0005559526646016996,
+            "precision_ci_low": 0.00023484147545103971,
+            "precision_ci_high": 0.0009617378665069244,
+            "recall": 0.11290322580645161,
+            "lift": 11.290573656042078
+          }
+        }
+      },
+      "params": {
+        "C": 0.01
+      },
+      "fit_seconds": 11.5
+    },
+    "lightgbm": {
+      "valid_pr_auc": 0.03517095108404974,
+      "test": {
+        "n": 1259128,
+        "positives": 62,
+        "base_rate": 4.9240426708007446e-05,
+        "pr_auc": 0.0014371215121309136,
+        "pr_auc_ci": [
+          0.0001394802824436429,
+          0.013526453503824098
+        ],
+        "at_k": {
+          "top_100": {
+            "k": 100,
+            "hits": 1.0,
+            "precision": 0.01,
+            "precision_ci_low": 0.0,
+            "precision_ci_high": 0.03571428571428571,
+            "recall": 0.016129032258064516,
+            "lift": 203.0851612903226
+          },
+          "top_500": {
+            "k": 500,
+            "hits": 1.0,
+            "precision": 0.002,
+            "precision_ci_low": 0.0,
+            "precision_ci_high": 0.0077236135957066175,
+            "recall": 0.016129032258064516,
+            "lift": 40.61703225806452
+          },
+          "top_1pct": {
+            "k": 12591,
+            "hits": 4.0,
+            "precision": 0.0003176872369152569,
+            "precision_ci_low": 7.858839536565647e-05,
+            "precision_ci_high": 0.000711583431577153,
+            "recall": 0.06451612903225806,
+            "lift": 6.451756374881188
+          }
+        }
+      },
+      "params": {
+        "learning_rate": 0.02308016679308127,
+        "num_leaves": 20,
+        "min_child_samples": 49,
+        "colsample_bytree": 0.9754796996752888,
+        "subsample": 0.972524111896397,
+        "reg_lambda": 6.286278478779044,
+        "scale_pos_weight": 6.345477405160905,
+        "best_iteration": 351
+      },
+      "fit_seconds": 151.8
+    },
+    "isolation_forest": {
+      "valid_pr_auc": 0.00019015977315903505,
+      "test": {
+        "n": 1259128,
+        "positives": 62,
+        "base_rate": 4.9240426708007446e-05,
+        "pr_auc": 0.000123424886332126,
+        "pr_auc_ci": [
+          7.05357947743106e-05,
+          0.00024740832084390506
+        ],
+        "at_k": {
+          "top_100": {
+            "k": 100,
+            "hits": 0.0,
+            "precision": 0.0,
+            "precision_ci_low": 0.0,
+            "precision_ci_high": 0.0,
+            "recall": 0.0,
+            "lift": 0.0
+          },
+          "top_500": {
+            "k": 500,
+            "hits": 0.0,
+            "precision": 0.0,
+            "precision_ci_low": 0.0,
+            "precision_ci_high": 0.0,
+            "recall": 0.0,
+            "lift": 0.0
+          },
+          "top_1pct": {
+            "k": 12591,
+            "hits": 3.0,
+            "precision": 0.0002382654276864427,
+            "precision_ci_low": 0.0,
+            "precision_ci_high": 0.0005492254001194476,
+            "recall": 0.04838709677419355,
+            "lift": 4.838817281160891
+          }
+        }
+      },
+      "params": {
+        "n_estimators": 300
+      },
+      "fit_seconds": 9.5
+    }
+  },
+  "fairness": {
+    "specialty_group": [
+      {
+        "group": "physician",
+        "rows": 636434,
+        "positives": 40,
+        "flagged": 9286,
+        "flag_rate": 0.01459067240279432,
+        "precision": 0.0004307559767391773,
+        "recall": 0.1
+      },
+      {
+        "group": "practitioner",
+        "rows": 559807,
+        "positives": 19,
+        "flagged": 2950,
+        "flag_rate": 0.005269673298118816,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "supplier",
+        "rows": 62864,
+        "positives": 3,
+        "flagged": 355,
+        "flag_rate": 0.005647111224230084,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "unknown",
+        "rows": 23,
+        "positives": 0,
+        "flagged": 0,
+        "flag_rate": 0.0,
+        "precision": NaN,
+        "recall": NaN
+      }
+    ],
+    "ruca_class": [
+      {
+        "group": "urban",
+        "rows": 1117943,
+        "positives": 53,
+        "flagged": 10857,
+        "flag_rate": 0.009711586368893584,
+        "precision": 0.00036842590034079397,
+        "recall": 0.07547169811320754
+      },
+      {
+        "group": "micropolitan",
+        "rows": 90887,
+        "positives": 6,
+        "flagged": 1076,
+        "flag_rate": 0.01183887684707384,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "small_town",
+        "rows": 34063,
+        "positives": 2,
+        "flagged": 492,
+        "flag_rate": 0.014443824677802895,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "rural",
+        "rows": 15126,
+        "positives": 1,
+        "flagged": 164,
+        "flag_rate": 0.010842258363083432,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "unknown",
+        "rows": 1109,
+        "positives": 0,
+        "flagged": 2,
+        "flag_rate": 0.0018034265103697023,
+        "precision": 0.0,
+        "recall": NaN
+      }
+    ],
+    "state": [
+      {
+        "group": "CA",
+        "rows": 101957,
+        "positives": 6,
+        "flagged": 1486,
+        "flag_rate": 0.014574771717488746,
+        "precision": 0.0006729475100942127,
+        "recall": 0.16666666666666666
+      },
+      {
+        "group": "NY",
+        "rows": 86314,
+        "positives": 3,
+        "flagged": 1398,
+        "flag_rate": 0.016196677248186853,
+        "precision": 0.000715307582260372,
+        "recall": 0.3333333333333333
+      },
+      {
+        "group": "TX",
+        "rows": 83922,
+        "positives": 8,
+        "flagged": 2060,
+        "flag_rate": 0.024546602797836086,
+        "precision": 0.0004854368932038835,
+        "recall": 0.125
+      },
+      {
+        "group": "FL",
+        "rows": 82232,
+        "positives": 2,
+        "flagged": 383,
+        "flag_rate": 0.004657554236793463,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "PA",
+        "rows": 61913,
+        "positives": 2,
+        "flagged": 102,
+        "flag_rate": 0.0016474730670456932,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "OH",
+        "rows": 51368,
+        "positives": 2,
+        "flagged": 511,
+        "flag_rate": 0.009947827441208534,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "IL",
+        "rows": 50007,
+        "positives": 3,
+        "flagged": 914,
+        "flag_rate": 0.01827744115823785,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "NC",
+        "rows": 43037,
+        "positives": 2,
+        "flagged": 857,
+        "flag_rate": 0.019913098031926018,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "MI",
+        "rows": 42936,
+        "positives": 4,
+        "flagged": 944,
+        "flag_rate": 0.02198621203651947,
+        "precision": 0.001059322033898305,
+        "recall": 0.25
+      },
+      {
+        "group": "NJ",
+        "rows": 38188,
+        "positives": 1,
+        "flagged": 304,
+        "flag_rate": 0.00796061590028281,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "MA",
+        "rows": 37710,
+        "positives": 0,
+        "flagged": 1,
+        "flag_rate": 2.6518164942985945e-05,
+        "precision": 0.0,
+        "recall": NaN
+      },
+      {
+        "group": "GA",
+        "rows": 35739,
+        "positives": 4,
+        "flagged": 552,
+        "flag_rate": 0.01544531184420381,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "VA",
+        "rows": 31658,
+        "positives": 1,
+        "flagged": 390,
+        "flag_rate": 0.012319161033546024,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "TN",
+        "rows": 29218,
+        "positives": 0,
+        "flagged": 286,
+        "flag_rate": 0.009788486549387364,
+        "precision": 0.0,
+        "recall": NaN
+      },
+      {
+        "group": "MN",
+        "rows": 28585,
+        "positives": 1,
+        "flagged": 0,
+        "flag_rate": 0.0,
+        "precision": NaN,
+        "recall": 0.0
+      },
+      {
+        "group": "WA",
+        "rows": 28480,
+        "positives": 1,
+        "flagged": 66,
+        "flag_rate": 0.0023174157303370788,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "WI",
+        "rows": 26295,
+        "positives": 1,
+        "flagged": 137,
+        "flag_rate": 0.00521011599163339,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "IN",
+        "rows": 26053,
+        "positives": 1,
+        "flagged": 1,
+        "flag_rate": 3.8383295589759336e-05,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "MD",
+        "rows": 25832,
+        "positives": 0,
+        "flagged": 2,
+        "flag_rate": 7.74233508826262e-05,
+        "precision": 0.0,
+        "recall": NaN
+      },
+      {
+        "group": "AZ",
+        "rows": 25438,
+        "positives": 2,
+        "flagged": 25,
+        "flag_rate": 0.0009827816652252536,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "MO",
+        "rows": 24601,
+        "positives": 6,
+        "flagged": 498,
+        "flag_rate": 0.020243079549611805,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      {
+        "group": "CO",
+        "rows": 22177,
+        "positives": 0,
+        "flagged": 0,
+        "flag_rate": 0.0,
+        "precision": NaN,
+        "recall": NaN
+      }
+    ]
+  },
+  "importance": [
+    {
+      "feature": "specialty",
+      "label": "Specialty",
+      "mean_abs_shap": 0.7367084342499612
+    },
+    {
+      "feature": "state",
+      "label": "State",
+      "mean_abs_shap": 0.6847344825929558
+    },
+    {
+      "feature": "bene_cc_ph_diabetes_pct",
+      "label": "Share with diabetes",
+      "mean_abs_shap": 0.14691241995920634
+    },
+    {
+      "feature": "bene_cc_ph_arthritis_pct",
+      "label": "Share with arthritis",
+      "mean_abs_shap": 0.11842095900133691
+    },
+    {
+      "feature": "bene_cc_ph_hf_nonihd_pct",
+      "label": "Share with heart failure",
+      "mean_abs_shap": 0.11107249086779308
+    },
+    {
+      "feature": "female_share",
+      "label": "Female share",
+      "mean_abs_shap": 0.09339778995677121
+    },
+    {
+      "feature": "n_peers_spec_state",
+      "label": "Peers in specialty and state",
+      "mean_abs_shap": 0.08974034836315505
+    },
+    {
+      "feature": "bene_cc_ph_copd_pct",
+      "label": "Share with COPD",
+      "mean_abs_shap": 0.08741029344615375
+    },
+    {
+      "feature": "benes_pctl_spec",
+      "label": "The number of beneficiaries percentile in specialty",
+      "mean_abs_shap": 0.08535704513644136
+    },
+    {
+      "feature": "bene_cc_ph_ckd_pct",
+      "label": "Share with chronic kidney disease",
+      "mean_abs_shap": 0.08307590209661295
+    },
+    {
+      "feature": "bene_cc_bh_alz_nonalzdem_pct",
+      "label": "Share with Alzheimer's or other dementia",
+      "mean_abs_shap": 0.08185522772454554
+    },
+    {
+      "feature": "under_65_share",
+      "label": "Under-65 share",
+      "mean_abs_shap": 0.07686637717630823
+    },
+    {
+      "feature": "dual_share",
+      "label": "Dual-eligible share",
+      "mean_abs_shap": 0.07585550912765868
+    },
+    {
+      "feature": "over_84_share",
+      "label": "Over-84 share",
+      "mean_abs_shap": 0.07164645287172854
+    },
+    {
+      "feature": "bene_cc_ph_hypertension_pct",
+      "label": "Share with high blood pressure",
+      "mean_abs_shap": 0.0713630967205712
+    }
+  ],
+  "top_list": [
+    {
+      "rank": 1,
+      "npi": "1558543280",
+      "specialty": "Family Practice",
+      "state": "CA",
+      "score": 0.5570024174072501,
+      "label": 0,
+      "reasons": [
+        {
+          "feature": "bene_cc_ph_diabetes_pct",
+          "shap": 1.008260836068479,
+          "sentence": "64% of beneficiaries had diabetes."
+        },
+        {
+          "feature": "benes_pctl_spec",
+          "shap": 0.7893255853704908,
+          "sentence": "The number of beneficiaries was at the 100th percentile among Family Practice providers nationally."
+        },
+        {
+          "feature": "dual_share",
+          "shap": 0.7403609904484594,
+          "sentence": "91% of beneficiaries were also on Medicaid."
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "npi": "1366517716",
+      "specialty": "Family Practice",
+      "state": "CA",
+      "score": 0.26262962671342144,
+      "label": 0,
+      "reasons": [
+        {
+          "feature": "bene_cc_ph_diabetes_pct",
+          "shap": 1.2502595462422692,
+          "sentence": "60% of beneficiaries had diabetes."
+        },
+        {
+          "feature": "dual_share",
+          "shap": 0.5908397172831726,
+          "sentence": "75% of beneficiaries were also on Medicaid."
+        },
+        {
+          "feature": "services",
+          "shap": 0.48042167890311577,
+          "sentence": "Billed 13,105 services in 2023."
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "npi": "1902092034",
+      "specialty": "General Practice",
+      "state": "CA",
+      "score": 0.2052351381616537,
+      "label": 0,
+      "reasons": [
+        {
+          "feature": "bene_cc_ph_diabetes_pct",
+          "shap": 0.8954000056835762,
+          "sentence": "65% of beneficiaries had diabetes."
+        },
+        {
+          "feature": "dual_share",
+          "shap": 0.8579173327053137,
+          "sentence": "90% of beneficiaries were also on Medicaid."
+        },
+        {
+          "feature": "services",
+          "shap": 0.514085920516092,
+          "sentence": "Billed 18,349 services in 2023."
+        }
+      ]
+    },
+    {
+      "rank": 4,
+      "npi": "1720089386",
+      "specialty": "Psychiatry",
+      "state": "PR",
+      "score": 0.15793460442211676,
+      "label": 0,
+      "reasons": [
+        {
+          "feature": "bene_avg_age",
+          "shap": 0.7419230012126641,
+          "sentence": "Beneficiaries were 65 years old on average."
+        },
+        {
+          "feature": "charge_to_allowed_pctl_spec",
+          "shap": 0.39603106233635277,
+          "sentence": "The charge-to-allowed ratio was at the 2nd percentile among Psychiatry providers nationally."
+        },
+        {
+          "feature": "pay_per_service",
+          "shap": 0.22621859872140124,
+          "sentence": "Medicare paid $50 per service."
+        }
+      ]
+    },
+    {
+      "rank": 5,
+      "npi": "1831270362",
+      "specialty": "General Practice",
+      "state": "CA",
+      "score": 0.15374509954207152,
+      "label": 0,
+      "reasons": [
+        {
+          "feature": "benes_pctl_spec",
+          "shap": 0.8346626072027037,
+          "sentence": "The number of beneficiaries was at the 99th percentile among General Practice providers nationally."
+        },
+        {
+          "feature": "bene_cc_ph_diabetes_pct",
+          "shap": 0.7086583181051138,
+          "sentence": "55% of beneficiaries had diabetes."
+        },
+        {
+          "feature": "dual_share",
+          "shap": 0.7078594267997297,
+          "sentence": "85% of beneficiaries were also on Medicaid."
+        }
+      ]
+    },
+    {
+      "rank": 6,
+      "npi": "1144512484",
+      "specialty": "Family Practice",
+      "state": "TX",
+      "score": 0.1487214664861489,
+      "label": 0,
+      "reasons": [
+        {
+          "feature": "bene_cc_ph_diabetes_pct",
+          "shap": 1.3225037462353015,
+          "sentence": "59% of beneficiaries had diabetes."
+        },
+        {
+          "feature": "dual_share",
+          "shap": 0.4867375125128979,
+          "sentence": "56% of beneficiaries were also on Medicaid."
+        },
+        {
+          "feature": "pay_per_bene_z_spec_state",
+          "shap": 0.38228777193276026,
+          "sentence": "Payment per beneficiary was 1.1 standard deviations above the average for Family Practice providers in TX."
+        }
+      ]
+    },
+    {
+      "rank": 7,
+      "npi": "1073573127",
+      "specialty": "Podiatry",
+      "state": "CA",
+      "score": 0.14109813024218995,
+      "label": 0,
+      "reasons": [
+        {
+          "feature": "benes_pctl_spec",
+          "shap": 0.9680495887868008,
+          "sentence": "The number of beneficiaries was at the 100th percentile among Podiatry providers nationally."
+        },
+        {
+          "feature": "dual_share",
+          "shap": 0.5696271362265402,
+          "sentence": "83% of beneficiaries were also on Medicaid."
+        },
+        {
+          "feature": "services",
+          "shap": 0.5360938500272248,
+          "sentence": "Billed 6,460 services in 2023."
+        }
+      ]
+    },
+    {
+      "rank": 8,
+      "npi": "1679534374",
+      "specialty": "General Practice",
+      "state": "CA",
+      "score": 0.13888581328369323,
+      "label": 0,
+      "reasons": [
+        {
+          "feature": "bene_cc_ph_diabetes_pct",
+          "shap": 1.0934162031389028,
+          "sentence": "75% of beneficiaries had diabetes."
+        },
+        {
+          "feature": "dual_share",
+          "shap": 0.7408020083345856,
+          "sentence": "96% of beneficiaries were also on Medicaid."
+        },
+        {
+          "feature": "female_share",
+          "shap": 0.46908247963442123,
+          "sentence": "59% of beneficiaries were women."
+        }
+      ]
+    },
+    {
+      "rank": 9,
+      "npi": "1679100481",
+      "specialty": "General Practice",
+      "state": "VA",
+      "score": 0.13191766840719266,
+      "label": 0,
+      "reasons": [
+        {
+          "feature": "charge_to_allowed_z_spec",
+          "shap": 1.0593331917162012,
+          "sentence": "The charge-to-allowed ratio was 3.9 standard deviations above the national average for General Practice providers."
+        },
+        {
+          "feature": "bene_cc_ph_ckd_pct",
+          "shap": 0.41042670760174554,
+          "sentence": "22% of beneficiaries had chronic kidney disease."
+        },
+        {
+          "feature": "bene_cc_ph_hf_nonihd_pct",
+          "shap": 0.2914233987371023,
+          "sentence": "19% of beneficiaries had heart failure."
+        }
+      ]
+    },
+    {
+      "rank": 10,
+      "npi": "1679764096",
+      "specialty": "Internal Medicine",
+      "state": "IL",
+      "score": 0.12713261543074467,
+      "label": 0,
+      "reasons": [
+        {
+          "feature": "bene_cc_ph_diabetes_pct",
+          "shap": 1.326454319113303,
+          "sentence": "75% of beneficiaries had diabetes."
+        },
+        {
+          "feature": "dual_share",
+          "shap": 0.5486310145226899,
+          "sentence": "81% of beneficiaries were also on Medicaid."
+        },
+        {
+          "feature": "services",
+          "shap": 0.49856438108694273,
+          "sentence": "Billed 13,115 services in 2023."
+        }
+      ]
+    }
+  ],
+  "optuna_trials": 25,
+  "timing": {
+    "load_seconds": 7.4,
+    "total_seconds": 254.4,
+    "peak_memory_mb": 6721
+  },
+  "started_at": "2026-12-15T09:46:57.387046+00:00",
+  "finished_at": "2026-12-15T09:51:11.765534+00:00",
+  "disclaimer": "Prioritization for investigators, not a fraud verdict.",
+  "mlflow": {
+    "experiment": "mpr-dev-2y",
+    "run_id": "df3bcd32a327460baff8e6738ed410e5",
+    "model_uri": "models:/m-569f14a22f934d19a38492bea26cd720",
+    "registered_version": 1,
+    "artifact_uri": "s3://mpr-dev-lake-<account-id>/mlflow/mpr-dev-2y/df3bcd32a327460baff8e6738ed410e5/artifacts"
+  }
+}

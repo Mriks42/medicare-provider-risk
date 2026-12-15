@@ -180,7 +180,11 @@ def run(split: Split, *, trials: int, seed: int, refresh: bool, use_mlflow: bool
         "disclaimer": DISCLAIMER,
     }
     if use_mlflow:
-        report["mlflow"] = log_mlflow(split, report, lgbm, study)
+        try:
+            report["mlflow"] = log_mlflow(split, report, lgbm, study)
+        except Exception as e:  # keep the results even if tracking fails
+            log.exception("MLflow logging failed")
+            report["mlflow_error"] = f"{type(e).__name__}: {e}"
     return report
 
 
@@ -212,7 +216,10 @@ def log_mlflow(split: Split, report: dict[str, Any], lgbm: Fitted, study: Any) -
         info = mlflow.lightgbm.log_model(
             lgbm.model,
             name="model",
-            registered_model_name=MODEL_NAME if split.label_window == 2 else None,
+            # only the real model (all years, 2-year labels) is registered
+            registered_model_name=MODEL_NAME
+            if (split.name, split.label_window) == ("all", 2)
+            else None,
         )
         return {
             "experiment": name,
@@ -309,6 +316,8 @@ def to_markdown(report: dict[str, Any]) -> str:
         + ", ".join(f"{MODEL_LABELS[n]} {r['fit_seconds']}" for n, r in report["results"].items()),
         f"- Optuna trials: {report['optuna_trials']}.",
     ]
+    if "mlflow_error" in report:
+        lines.append(f"- MLflow logging failed: {report['mlflow_error']}")
     if "mlflow" in report:
         m = report["mlflow"]
         lines.append(
@@ -329,6 +338,11 @@ def main() -> None:
     parser.add_argument("--no-mlflow", action="store_true")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # boto3 reads AWS_PROFILE when its first session is created, so set it before anything runs.
+    settings = get_settings()
+    if settings.aws_profile:
+        os.environ.setdefault("AWS_PROFILE", settings.aws_profile)
+    os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
     split = SPLITS[(args.scope, args.window)]
     report = run(
         split,
