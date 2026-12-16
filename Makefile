@@ -49,7 +49,7 @@ test: ## Run the Python tests
 lint: ## Lint, check formatting and type-check
 	uv run ruff check .
 	uv run ruff format --check .
-	uv run mypy libs/common/src pipeline/src ml/src
+	uv run mypy libs/common/src pipeline/src ml/src apps/api/src apps/worker/src
 
 dagster-dev: ## Open the Dagster UI at http://localhost:3000
 	@mkdir -p $(DAGSTER_HOME)

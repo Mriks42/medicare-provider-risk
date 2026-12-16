@@ -9,6 +9,7 @@ dependencies = [
     "boto3[crt]>=1.35",
     "httpx>=0.28",
     "tenacity>=9.0",
+    "sqlalchemy>=2.0",
 ]
 
 [build-system]

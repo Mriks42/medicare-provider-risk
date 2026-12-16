@@ -52,6 +52,26 @@ class Settings(BaseSettings):
     image_tag: str = ""
     git_sha: str = ""
 
+    # API (M6). JWT_SECRET signs investigator logins; never commit it (.env / Secrets Manager).
+    jwt_secret: str = ""
+    jwt_expires_minutes: int = 60
+    # Privacy-safe demo mode for screenshots and public demos: names, NPIs, cities and ZIPs are
+    # replaced by stable pseudonyms in every API response. Off for real investigators.
+    mask_provider_names: bool = False
+    # Rows an investigator may export in one CSV job.
+    export_max_rows: int = 50_000
+
+    # Worker (M6)
+    worker_poll_seconds: float = 2.0
+    worker_job_timeout_seconds: int = 900
+
+    # AI features (M7). Empty key: AI features are hidden and the rest of the app works.
+    anthropic_api_key: str = ""
+
+    @property
+    def ai_enabled(self) -> bool:
+        return bool(self.anthropic_api_key.strip())
+
     @property
     def dev_year_list(self) -> list[int]:
         return sorted({int(y) for y in self.dev_years.split(",") if y.strip()})
