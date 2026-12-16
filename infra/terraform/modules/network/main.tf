@@ -9,7 +9,8 @@
 #     Its policy is the default full access on purpose: Snowflake's internal stage is an S3
 #     bucket in another account, and the pipeline PUTs/GETs files there through this endpoint.
 #   - The default security group is emptied, so nothing can use it by accident.
-#   - Security group for the pipeline task: no inbound, outbound HTTPS only. The api, worker,
+#   - Security group for the pipeline task: no inbound; outbound HTTPS, plus HTTP for OCSP
+#     certificate checks (Snowflake connector). The api, worker,
 #     VPC link and RDS groups arrive with the app in M8.
 
 terraform {
@@ -126,5 +127,18 @@ resource "aws_vpc_security_group_egress_rule" "pipeline_https" {
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443
+  cidr_ipv4         = "0.0.0.0/0"
+}
+
+# The Snowflake connector checks certificate revocation (OCSP) over plain HTTP for Snowflake and
+# for the S3 stage it uploads to (Snowflake lists port 80 to its OCSP cache and the CA responders
+# as required). Without it every new connection waits for OCSP timeouts before failing open: the
+# first AWS run spent minutes per connection. OCSP answers are signed, so HTTP is fine here.
+resource "aws_vpc_security_group_egress_rule" "pipeline_http_ocsp" {
+  security_group_id = aws_security_group.pipeline.id
+  description       = "HTTP for OCSP certificate checks (Snowflake connector)"
+  ip_protocol       = "tcp"
+  from_port         = 80
+  to_port           = 80
   cidr_ipv4         = "0.0.0.0/0"
 }
