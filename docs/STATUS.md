@@ -11,8 +11,9 @@ Last updated: 2026-12-16, at the M5 checkpoint: deployed to AWS and run once end
 | M2: dbt clean layer, LEIE→NPI matching, exclusion filter | Done; both decisions taken (see "M2 results") | `m2-clean-and-matching`, which contains M1 |
 | M3: features and labels | Done; decisions taken (see "M3 results") | `m3-features-labels`, which contains M2 |
 | M4: all years, models, evaluation | Done; owner said go for M5 | `m4-models`, which contains M3 |
-| M5: scoring, monitoring, export, schedule, Fargate | **Done; deployed to AWS and run once (see "M5 AWS run"); waiting for the owner's go-ahead and the open decisions** | `m5-production`, which contains M4 |
-| M6–M8 | Not started | |
+| M5: scoring, monitoring, export, schedule, Fargate | Done; deployed to AWS and run once (see "M5 AWS run"). Owner approved deviations 10–13 and said go for M6 (2026-12-16) | `m5-production`, which contains M4 |
+| M6: API, worker, job queue, investigator app (local, Docker Compose) | **In progress** | `m6-app`, which contains M5 |
+| M7–M8 | Not started | |
 
 Branches are local only. Nothing is pushed: the owner's rule is "don't push". Nothing has been merged to `main` yet either; ask the owner before merging.
 
@@ -130,7 +131,7 @@ make pipeline-push / pipeline-run-aws / pipeline-logs   # after the apply
 
 Terraform commands go through the Makefile, which sets `AWS_PROFILE=mpr` for Terraform only. Pipeline commands take `AWS_PROFILE=mpr-pipeline` from `.env`.
 
-## Deviations from the brief (1–9 approved by the owner; 10–13 are M5 choices to confirm at the M5 checkpoint)
+## Deviations from the brief (all approved by the owner; 10–13 on 2026-12-16 at the M5 checkpoint)
 
 1. **App Runner → ECS Fargate + API Gateway HTTP API (VPC Link + Cloud Map).** App Runner is closed to new AWS customers.
 2. **Snowflake loads through an internal stage, not the S3 external stage.** The account is an AWS "projects" account, and its unmodifiable managed RCP `DenyAnyoneOutsideMyOrgAndAWS` denies `sts:*` and `s3:*` to principals outside the AWS organization, Snowflake's IAM user included. `SYSTEM$VALIDATE_STORAGE_INTEGRATION` fails with "not authorized to perform sts:AssumeRole".
@@ -147,7 +148,7 @@ Terraform commands go through the Makefile, which sets `AWS_PROFILE=mpr` for Ter
    - The AWS account closes when the Free plan ends (2027-06-15) or the credits run out. The M8 app must be up only for demos (`make app-down` otherwise). **Before 2027-06-15:** copy `raw/` from the lake to local disk and record screenshots or a demo video for the README.
 8. `leie_raw_tables` (M1) is now a multi-asset with one asset per RAW table (`leie_snapshots_raw_table`, `leie_supplements_raw_table`), because dagster-dbt maps each dbt source to its own asset.
 9. NPI matching covers fraud-related individuals excluded on or after 2022-01-01 (the dev label windows). M4 extends `excluded_since` to 2014-01-01: about 8,300 more API calls, about 70 minutes, once. Entities (NPI-2) are not matched. Since M5 the default is "1 January after the earliest billing year loaded" (2014-01-01), so the monthly run keeps the M4 scope.
-10. **(M5, to confirm) Retraining is not part of the monthly run.** The brief's monthly flow says "training / scoring". New labels arrive once a year (each February), the split must move forward, and a new model should be reviewed before it ranks providers. So the monthly run flags **"retraining due"** on the data health page (source `labels`). Training stays a laptop step (`make train-all`), and `python -m mpr_ml.registry promote <version>` moves `@champion` and uploads the tracking DB. The next monthly run then re-scores on its own.
+10. **(M5) Retraining is not part of the monthly run.** The brief's monthly flow says "training / scoring". New labels arrive once a year (each February), the split must move forward, and a new model should be reviewed before it ranks providers. So the monthly run flags **"retraining due"** on the data health page (source `labels`). Training stays a laptop step (`make train-all`), and `python -m mpr_ml.registry promote <version>` moves `@champion` and uploads the tracking DB. The next monthly run then re-scores on its own.
 11. **(M5) No RDS until M8.** In AWS the export stops at S3 (`serving/<export_id>/`). The same export loads into the local Docker Postgres (`make export`, or `make pg-load` without Snowflake). In M8, RDS gets loaded by the same step.
 12. **(M5) Dagster runs inside the Fargate task, with no Dagster UI or daemon in AWS.** Those would be always-on services. The task runs `python -m mpr_pipeline.run monthly_job` in-process. Run history is in `OPS.PIPELINE_RUNS` (status, duration, credits) and CloudWatch Logs. The Dagster schedule `monthly_refresh` exists for a laptop running `dagster dev`, but it's off by default so the two never run the same month.
 13. **(M5) MLflow tracking stays a SQLite file.** The task reads a copy at `s3://<lake>/mlflow/tracking/mlflow.db`. The laptop is the only writer, through `make mlflow-push` or `registry promote`.
@@ -424,12 +425,8 @@ Without the OCSP stall, a month like this one should take about 13–14 minutes,
 
 ## Open for the owner (M5 checkpoint)
 
-1. **Go-ahead for M6** (API, worker, job queue, investigator app, locally with Docker Compose).
-2. **Confirm the M5 choices** (Deviations 10–13):
-   - retraining stays a reviewed laptop step, and monitoring flags "retraining due"
-   - no RDS until M8
-   - no Dagster UI in AWS
-   - MLflow tracking is a SQLite file in the lake
+1. ~~Go-ahead for M6~~: given 2026-12-16.
+2. ~~Confirm the M5 choices (Deviations 10–13)~~: approved as recommended, 2026-12-16.
 3. ~~Apply the log-buffer fix~~: applied 2026-12-16 (task definition revision 2).
 4. ~~Confirm the alert email subscription~~: done 2026-12-16.
 5. **Snowflake trial ends about 2027-01-28.**
