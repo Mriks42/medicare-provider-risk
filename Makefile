@@ -146,7 +146,10 @@ LOCAL_IMAGE := mpr-pipeline:$(IMAGE_TAG)
 pipeline-image: ## Build the pipeline image (linux/arm64), tagged with the current commit
 	@git diff --quiet HEAD -- pipeline ml libs dbt pyproject.toml uv.lock || \
 	  (echo "Uncommitted changes in the image sources: commit first (the tag is the commit)."; exit 1)
-	docker build --platform linux/arm64 -f pipeline/Dockerfile --build-arg GIT_SHA=$(IMAGE_TAG) -t $(LOCAL_IMAGE) .
+	@# --provenance/--sbom off: one image manifest per push. Attestations add untagged ECR entries
+	@# that count toward the "keep the last 5" lifecycle rule and could expire a live image's parts.
+	docker build --platform linux/arm64 --provenance=false --sbom=false -f pipeline/Dockerfile \
+	  --build-arg GIT_SHA=$(IMAGE_TAG) -t $(LOCAL_IMAGE) .
 
 pipeline-push: pipeline-image ## Push the image to ECR as mpr-dev/pipeline:<commit>
 	infra/scripts/push-pipeline-image.sh $(LOCAL_IMAGE) $(IMAGE_TAG)
