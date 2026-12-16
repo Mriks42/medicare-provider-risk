@@ -125,9 +125,18 @@ make pipeline-image                # build the ARM64 image, tag = current commit
 make pipeline-run-local JOB=...    # run the image locally like ECS (key as env var, short-lived AWS creds)
 make tf-plan PIPELINE_TAG=<commit> # plan with that image; make tf-apply applies the saved plan
 make pipeline-push / pipeline-run-aws / pipeline-logs   # after the apply
+
+# M6
+make stack-up                      # postgres + api + worker + web: http://localhost:8080 (MASK_PROVIDER_NAMES=true for demos)
+make create-user EMAIL=you@example.org NAME="Your Name"   # asks for a password (12+ characters)
+make stack-down                    # stop it (the data stays in Docker volumes)
+make api-dev / worker-dev / web-dev   # or run each piece with reload (web on :5173)
+make web-test                      # tsc + vitest + build
+make e2e                           # Playwright smoke test (BASE_URL=http://localhost:8080 for the stack; SCREENSHOTS=1)
+make dagster-ui                    # optional Dagster UI in Docker on :3000
 ```
 
-222 Python tests and 118 dbt CI checks pass in M5; ruff and mypy are clean. Every job run through `mpr_pipeline.run` lands in `MPR.OPS.PIPELINE_RUNS`.
+249 Python tests, 118 dbt CI checks, 5 web unit tests and the Playwright smoke test pass in M6; ruff, mypy and tsc are clean. Every job run through `mpr_pipeline.run` lands in `MPR.OPS.PIPELINE_RUNS`.
 
 Terraform commands go through the Makefile, which sets `AWS_PROFILE=mpr` for Terraform only. Pipeline commands take `AWS_PROFILE=mpr-pipeline` from `.env`.
 
