@@ -1,0 +1,91 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Light-only in M6. Neutral zinc surfaces, near-black primary (Linear/Stripe-like).
+   Chart colors come from the dataviz reference palette (validated slots 1-3, sequential blue,
+   reserved status colors that always ship with a text label). */
+:root {
+  --radius: 0.5rem;
+  --background: #fafafa;
+  --foreground: #18181b;
+  --card: #ffffff;
+  --card-foreground: #18181b;
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
+  --primary: #18181b;
+  --primary-foreground: #fafafa;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #63636b;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  --destructive: #dc3c3d;
+  --border: #e4e4e7;
+  --input: #e4e4e7;
+  --ring: #257de0;
+  --sidebar: #f4f4f5;
+
+  /* charts (dataviz reference palette, light) */
+  --chart-surface: #ffffff;
+  --chart-ink: #191919;
+  --chart-ink-secondary: #666666;
+  --chart-grid: #e7e7e7;
+  --chart-axis: #c2c2c2;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --seq-250: #84b9f3;
+  --seq-450: #257de0;
+  --seq-600: #1757ac;
+  --status-critical: #dc3c3d;
+  --status-serious: #f18a59;
+  --status-warning: #fbb315;
+  --status-good: #0aac23;
+  --success-text: #006c10;
+}
+
+@theme inline {
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-critical: var(--status-critical);
+  --color-serious: var(--status-serious);
+  --color-warning: var(--status-warning);
+  --color-good: var(--status-good);
+  --color-series-1: var(--series-1);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
