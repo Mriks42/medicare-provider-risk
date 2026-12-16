@@ -435,7 +435,7 @@ Without the OCSP stall, a month like this one should take about 13–14 minutes,
 5. **Snowflake trial ends about 2027-01-28.**
    - The 2027-01-12 scheduled run is covered by the trial.
    - Before February: pay-as-you-go (about 0.25–0.3 credits a month) or turn the schedule off (`pipeline_schedule_enabled = false`, then apply). Otherwise the 2027-02-12 run fails and emails an alert.
-6. **Optional M5b:** the "by Provider and Service" dataset through Fargate, before the trial ends.
+6. ~~Optional M5b~~: **deferred by the owner on 2026-12-16 ("later").** After the Snowflake trial ends (about 2027-01-28) it needs Snowflake on pay-as-you-go (roughly 3–6 credits for the load), because the 116 M rows are loaded and joined in Snowflake.
 7. **GitHub:** whether and how to push. Nothing is pushed; `m5-production` holds everything.
 
 ## Working with the owner
