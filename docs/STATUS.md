@@ -420,8 +420,7 @@ Without the OCSP stall, a month like this one should take about 13–14 minutes,
 2. **CloudWatch dropped a few lines (fix planned, NOT applied).** The lines between the `live_check_providers` export and `RUN_SUCCESS` (the `feature_drift` export, the end of the export step, the Postgres skip) are missing in CloudWatch. They are present in the local container log. ECS defaults to the non-blocking log mode with a 1 MB buffer. The task definition now asks for `max-buffer-size = 25m`. `make tf-plan PIPELINE_TAG=8291740e7177` shows a new task definition revision plus a target update (free). The outcomes were checked directly instead: all 11 tables are in the export, and the run log shows success.
 3. **Build attestations (fixed for the next build).** Docker added an attestation manifest, so the push created 3 ECR entries. The "keep last 5" lifecycle counts them, so after 2 pushes it could expire part of a live image. `make pipeline-image` now builds without attestations.
 
-**Not done yet:**
-- The SNS email subscription is **PendingConfirmation**. Alerts are not delivered until the link in the AWS email to the budget address is clicked.
+**Alerts:** the SNS email subscription was confirmed by the owner on 2026-12-16 (checked with the CLI), so failure alerts are delivered.
 
 ## Open for the owner (M5 checkpoint)
 
@@ -432,7 +431,7 @@ Without the OCSP stall, a month like this one should take about 13–14 minutes,
    - no Dagster UI in AWS
    - MLflow tracking is a SQLite file in the lake
 3. **Apply the log-buffer fix** (free; new task definition revision). Yes or no.
-4. **Confirm the alert email subscription** (click the link in the AWS email).
+4. ~~Confirm the alert email subscription~~: done 2026-12-16.
 5. **Snowflake trial ends about 2027-01-28.**
    - The 2027-01-12 scheduled run is covered by the trial.
    - Before February: pay-as-you-go (about 0.25–0.3 credits a month) or turn the schedule off (`pipeline_schedule_enabled = false`, then apply). Otherwise the 2027-02-12 run fails and emails an alert.
