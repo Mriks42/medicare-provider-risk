@@ -417,7 +417,7 @@ Without the OCSP stall, a month like this one should take about 13–14 minutes,
 
 **Problems found in AWS and what was done:**
 1. **OCSP on port 80 (fixed and applied, 1 free rule).** The Snowflake connector checks certificate revocation (OCSP) over HTTP port 80, for Snowflake and for its S3 stage; Snowflake lists this as required. The security group allowed only 443, so each new connection waited for OCSP timeouts before failing open: minutes per step. Adding an egress rule for TCP 80 (`pipeline_http_ocsp`) took effect on the running task at 20:32:51, and the rest of the run was fast. Inbound is still closed.
-2. **CloudWatch dropped a few lines (fix planned, NOT applied).** The lines between the `live_check_providers` export and `RUN_SUCCESS` (the `feature_drift` export, the end of the export step, the Postgres skip) are missing in CloudWatch. They are present in the local container log. ECS defaults to the non-blocking log mode with a 1 MB buffer. The task definition now asks for `max-buffer-size = 25m`. `make tf-plan PIPELINE_TAG=8291740e7177` shows a new task definition revision plus a target update (free). The outcomes were checked directly instead: all 11 tables are in the export, and the run log shows success.
+2. **CloudWatch dropped a few lines (fixed; applied 2026-12-16 with the owner's OK).** The lines between the `live_check_providers` export and `RUN_SUCCESS` (the `feature_drift` export, the end of the export step, the Postgres skip) are missing in CloudWatch. They are present in the local container log. ECS defaults to the non-blocking log mode with a 1 MB buffer. The task definition now asks for `max-buffer-size = 25m`. Applied: task definition revision 2 (`mode = non-blocking`, `max-buffer-size = 25m`), and the monthly rule now starts revision 2. The outcomes of the first run were checked directly instead: all 11 tables are in the export, and the run log shows success.
 3. **Build attestations (fixed for the next build).** Docker added an attestation manifest, so the push created 3 ECR entries. The "keep last 5" lifecycle counts them, so after 2 pushes it could expire part of a live image. `make pipeline-image` now builds without attestations.
 
 **Alerts:** the SNS email subscription was confirmed by the owner on 2026-12-16 (checked with the CLI), so failure alerts are delivered.
@@ -430,7 +430,7 @@ Without the OCSP stall, a month like this one should take about 13–14 minutes,
    - no RDS until M8
    - no Dagster UI in AWS
    - MLflow tracking is a SQLite file in the lake
-3. **Apply the log-buffer fix** (free; new task definition revision). Yes or no.
+3. ~~Apply the log-buffer fix~~: applied 2026-12-16 (task definition revision 2).
 4. ~~Confirm the alert email subscription~~: done 2026-12-16.
 5. **Snowflake trial ends about 2027-01-28.**
    - The 2027-01-12 scheduled run is covered by the trial.
