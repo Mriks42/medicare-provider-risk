@@ -1,6 +1,6 @@
 # Status and handoff
 
-Last updated: 2026-12-15, during M5: everything is built and tested locally; the Terraform plan is waiting for the owner's OK. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
+Last updated: 2026-12-16, at the M5 checkpoint: deployed to AWS and run once end to end. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
 
 ## Milestones
 
@@ -11,7 +11,7 @@ Last updated: 2026-12-15, during M5: everything is built and tested locally; the
 | M2: dbt clean layer, LEIE→NPI matching, exclusion filter | Done; both decisions taken (see "M2 results") | `m2-clean-and-matching`, which contains M1 |
 | M3: features and labels | Done; decisions taken (see "M3 results") | `m3-features-labels`, which contains M2 |
 | M4: all years, models, evaluation | Done; owner said go for M5 | `m4-models`, which contains M3 |
-| M5: scoring, monitoring, export, schedule, Fargate | **In progress: built and tested locally (incl. the container); Terraform plan shown, waiting for the OK to apply and run once in AWS (see "M5 progress")** | `m5-production`, which contains M4 |
+| M5: scoring, monitoring, export, schedule, Fargate | **Done; deployed to AWS and run once (see "M5 AWS run"); waiting for the owner's go-ahead and the open decisions** | `m5-production`, which contains M4 |
 | M6–M8 | Not started | |
 
 Branches are local only. Nothing is pushed: the owner's rule is "don't push". Nothing has been merged to `main` yet either; ask the owner before merging.
@@ -20,15 +20,21 @@ Branches are local only. Nothing is pushed: the owner's rule is "don't push". No
 
 **AWS** (account in "projects" mode, region `us-east-2`, Free plan; the console showed $120 of credits on 2026-12-14 and a plan end of 2027-06-15):
 - Terraform state bucket `mpr-tfstate-<account>-us-east-2`, created by `infra/terraform/bootstrap`. Its local state file is git-ignored and sits in `infra/terraform/bootstrap/`.
-- The env `infra/terraform/environments/dev` has 21 resources, with remote state in that bucket:
+- The env `infra/terraform/environments/dev` had 21 resources after M1 (54 after M5), with remote state in that bucket:
   - lake bucket `mpr-dev-lake-<account>`
-  - ECR repositories `mpr-dev/{pipeline,api,worker}`, all empty
+  - ECR repositories `mpr-dev/{pipeline,api,worker}` (api and worker still empty)
   - IAM role `mpr-dev-snowflake-s3`, trust set from the handshake but unusable (see Deviations)
   - IAM role `mpr-dev-pipeline-local` and policy `mpr-dev-pipeline-lake`
   - Secrets `mpr-dev/snowflake/pipeline-private-key` and `mpr-dev/snowflake/agent-private-key`, values set with the CLI
   - budget `mpr-dev-monthly` at $25
 - Nothing hourly-billed exists. The estimated running cost is about $1/month.
-- M5 (not applied yet): `make tf-plan PIPELINE_TAG=8291740e7177` plans 33 new resources (network, ECS cluster + task definition, EventBridge schedule, alerts). See "M5 progress".
+- **M5, applied 2026-12-16 with the owner's OK (33 resources, then the OCSP rule; 55 in the env now):**
+  - VPC `10.40.0.0/16` with 2 public and 2 private subnets, internet gateway (no NAT), S3 gateway endpoint, pipeline security group (HTTPS out, plus HTTP out for OCSP: one more rule, added after the first run started, 34 resources in total)
+  - ECS cluster `mpr-dev`, task definition `mpr-dev-pipeline` (ARM64, 2 vCPU / 12 GB, image `mpr-dev/pipeline:8291740e7177`), log group `/ecs/mpr-dev/pipeline`
+  - EventBridge rule `mpr-dev-pipeline-monthly`: `cron(0 9 12 * ? *)`, **enabled**. The first scheduled run is 2027-01-12 09:00 UTC.
+  - SNS topic `mpr-dev-alerts` with an email subscription that the owner must confirm once; the task-failure rule; the schedule-failure alarm
+  - ECR `mpr-dev/pipeline`: image `8291740e7177`, 440 MB compressed (pushed with a build attestation, so 3 ECR entries; later builds skip it)
+- Nothing hourly-billed while idle. Only the task bills, while it runs.
 - `s3://<lake>/mlflow/tracking/mlflow.db`: copy of the MLflow tracking DB that the Fargate task reads (`make mlflow-push`).
 - `s3://<lake>/serving/<export_id>/`: Parquet exports of the serving tables (about 1.7 GB each, mostly `provider_years`), and `serving/latest.json`.
 
@@ -375,15 +381,63 @@ Branch `m5-production` (from `m4-models`). AWS plan checked first: `aws freetier
 
 Nothing in the plan is billed by the hour while idle. No NAT gateway, load balancer, RDS or ECS service. Snowflake: the full container run used about 0.33 credits with a re-score; a month without a re-score should be about 0.25.
 
-## Next: finish M5 (after the owner's OK on the plan)
+## M5 AWS run (2026-12-16)
 
-1. `make pipeline-push` (`IMAGE_TAG=8291740e7177`): pushes the image to ECR (`aws login --profile mpr` first if expired).
-2. `make tf-apply`: applies the saved plan. Then confirm the SNS subscription from the email AWS sends.
-3. `make pipeline-run-aws`, then `make pipeline-logs`: one end-to-end run of `monthly_job` in Fargate.
-4. Collect: CloudWatch logs, duration (`OPS.PIPELINE_RUNS`), Snowflake credits (estimated now, metered 3+ hours later), AWS cost (Fargate time from the task's start and stop times; the billing console lags about a day). Update this file and STOP at the M5 checkpoint.
-5. The monthly schedule then runs on 2027-01-12 09:00 UTC. That run will do the first prospective live check (the "12-2026" LEIE file).
-6. **Before the Snowflake trial ends (about 2027-01-28):** decide pay-as-you-go (about 0.3 credits a month) or disable the schedule (`pipeline_schedule_enabled = false`). Otherwise the 2027-02-12 run fails, and the alert email says so.
-7. Optional M5b afterwards: the "by Provider and Service" dataset (service-mix features), loaded through Fargate.
+With the owner's OK:
+- **Pushed** `mpr-dev/pipeline:8291740e7177` (440 MB compressed).
+- **Applied** the 33-resource plan.
+- **Started** the task once with `make pipeline-run-aws`.
+
+**Result: success, exit code 0.**
+
+| | |
+|---|---|
+| Task | `59c43271…`, ARM64, 2 vCPU / 12 GB; requested 20:19:14 UTC, running at 20:19:56 (image pull 42 s), stopped 20:45:02 |
+| Pipeline run | `0fbae38c-0145-4dc5-a961-e61ccff84ef7`, `monthly_job`, env `aws`: **success in 24.4 minutes** (`OPS.PIPELINE_RUNS`) |
+| Snowflake | **about 0.31 credits** (estimated from the run's query history; the metered value is filled in by the next run, 3+ hours later) |
+| AWS cost | **about $0.05**: Fargate 0.43 h × (2 × $0.03238 + 12 × $0.00356) = $0.046, plus public IPv4 $0.002. ECR pull, S3 through the gateway endpoint and inbound downloads are free. Logs 177 KB. |
+| Output | export `serving/20261216T204319Z-0fbae38c/` (11 tables, 1.65 GB) and `serving/latest.json`; `ML.SCORES` unchanged |
+| Logs | CloudWatch `/ecs/mpr-dev/pipeline` (30 days): `make pipeline-logs`, or `aws logs tail /ecs/mpr-dev/pipeline --since 1d --profile mpr`. No secrets in them (checked). |
+
+**Step timings** (from the logs):
+
+| Step | AWS | Note |
+|---|---|---|
+| ingest (CMS catalog, LEIE + supplements) | 42 s | nothing new |
+| dbt step 1 (staging, seeds) | **9 min 47 s** | 24 s locally; slowed by the OCSP problem below |
+| raw loads | 4 s | nothing new |
+| dbt step 3 (clean, features, leakage test) | 10 min 0 s | 8.4 min locally; the first 2 minutes were still slowed |
+| NPI matching | 17 s | all cached |
+| scoring | 10 s | **skipped: "model and inputs unchanged"** (the container run scored the same inputs). The fingerprint fix works. |
+| live check, freshness, dbt serving | about 1.5 minutes | all ok |
+| export to S3 | 72 s | `provider_years` 1.47 GB in 50 s (461 s from the laptop) |
+| Postgres | skipped | no RDS until M8 |
+
+Without the OCSP stall, a month like this one should take about 13–14 minutes, cost about $0.03 in AWS and about 0.25 Snowflake credits.
+
+**Problems found in AWS and what was done:**
+1. **OCSP on port 80 (fixed and applied, 1 free rule).** The Snowflake connector checks certificate revocation (OCSP) over HTTP port 80, for Snowflake and for its S3 stage; Snowflake lists this as required. The security group allowed only 443, so each new connection waited for OCSP timeouts before failing open: minutes per step. Adding an egress rule for TCP 80 (`pipeline_http_ocsp`) took effect on the running task at 20:32:51, and the rest of the run was fast. Inbound is still closed.
+2. **CloudWatch dropped a few lines (fix planned, NOT applied).** The lines between the `live_check_providers` export and `RUN_SUCCESS` (the `feature_drift` export, the end of the export step, the Postgres skip) are missing in CloudWatch. They are present in the local container log. ECS defaults to the non-blocking log mode with a 1 MB buffer. The task definition now asks for `max-buffer-size = 25m`. `make tf-plan PIPELINE_TAG=8291740e7177` shows a new task definition revision plus a target update (free). The outcomes were checked directly instead: all 11 tables are in the export, and the run log shows success.
+3. **Build attestations (fixed for the next build).** Docker added an attestation manifest, so the push created 3 ECR entries. The "keep last 5" lifecycle counts them, so after 2 pushes it could expire part of a live image. `make pipeline-image` now builds without attestations.
+
+**Not done yet:**
+- The SNS email subscription is **PendingConfirmation**. Alerts are not delivered until the link in the AWS email to the budget address is clicked.
+
+## Open for the owner (M5 checkpoint)
+
+1. **Go-ahead for M6** (API, worker, job queue, investigator app, locally with Docker Compose).
+2. **Confirm the M5 choices** (Deviations 10–13):
+   - retraining stays a reviewed laptop step, and monitoring flags "retraining due"
+   - no RDS until M8
+   - no Dagster UI in AWS
+   - MLflow tracking is a SQLite file in the lake
+3. **Apply the log-buffer fix** (free; new task definition revision). Yes or no.
+4. **Confirm the alert email subscription** (click the link in the AWS email).
+5. **Snowflake trial ends about 2027-01-28.**
+   - The 2027-01-12 scheduled run is covered by the trial.
+   - Before February: pay-as-you-go (about 0.25–0.3 credits a month) or turn the schedule off (`pipeline_schedule_enabled = false`, then apply). Otherwise the 2027-02-12 run fails and emails an alert.
+6. **Optional M5b:** the "by Provider and Service" dataset through Fargate, before the trial ends.
+7. **GitHub:** whether and how to push. Nothing is pushed; `m5-production` holds everything.
 
 ## Working with the owner
 

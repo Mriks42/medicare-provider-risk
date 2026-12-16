@@ -154,6 +154,10 @@ resource "aws_ecs_task_definition" "pipeline" {
           awslogs-group         = aws_cloudwatch_log_group.pipeline.name
           awslogs-region        = local.region
           awslogs-stream-prefix = "pipeline"
+          # ECS defaults to non-blocking with a 1 MB buffer; the first AWS run lost a burst of
+          # lines at the end of the export. A larger buffer keeps them without ever blocking.
+          mode            = "non-blocking"
+          max-buffer-size = "25m"
         }
       }
       linuxParameters = { initProcessEnabled = true }
