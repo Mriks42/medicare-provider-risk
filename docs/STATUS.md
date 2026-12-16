@@ -1,6 +1,6 @@
 # Status and handoff
 
-Last updated: 2026-12-16, at the M5 checkpoint: deployed to AWS and run once end to end. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
+Last updated: 2026-12-16, at the M6 checkpoint: the investigator app runs locally in Docker Compose. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
 
 ## Milestones
 
@@ -12,7 +12,7 @@ Last updated: 2026-12-16, at the M5 checkpoint: deployed to AWS and run once end
 | M3: features and labels | Done; decisions taken (see "M3 results") | `m3-features-labels`, which contains M2 |
 | M4: all years, models, evaluation | Done; owner said go for M5 | `m4-models`, which contains M3 |
 | M5: scoring, monitoring, export, schedule, Fargate | Done; deployed to AWS and run once (see "M5 AWS run"). Owner approved deviations 10–13 and said go for M6 (2026-12-16) | `m5-production`, which contains M4 |
-| M6: API, worker, job queue, investigator app (local, Docker Compose) | **In progress** | `m6-app`, which contains M5 |
+| M6: API, worker, job queue, investigator app (local, Docker Compose) | **Done; screenshots delivered, waiting for the owner's go-ahead (see "M6 results")** | `m6-app`, which contains M5 |
 | M7–M8 | Not started | |
 
 Branches are local only. Nothing is pushed: the owner's rule is "don't push". Nothing has been merged to `main` yet either; ask the owner before merging.
@@ -131,7 +131,7 @@ make pipeline-push / pipeline-run-aws / pipeline-logs   # after the apply
 
 Terraform commands go through the Makefile, which sets `AWS_PROFILE=mpr` for Terraform only. Pipeline commands take `AWS_PROFILE=mpr-pipeline` from `.env`.
 
-## Deviations from the brief (all approved by the owner; 10–13 on 2026-12-16 at the M5 checkpoint)
+## Deviations from the brief (1–13 approved by the owner, 10–13 on 2026-12-16; 14–17 are M6 choices to confirm)
 
 1. **App Runner → ECS Fargate + API Gateway HTTP API (VPC Link + Cloud Map).** App Runner is closed to new AWS customers.
 2. **Snowflake loads through an internal stage, not the S3 external stage.** The account is an AWS "projects" account, and its unmodifiable managed RCP `DenyAnyoneOutsideMyOrgAndAWS` denies `sts:*` and `s3:*` to principals outside the AWS organization, Snowflake's IAM user included. `SYSTEM$VALIDATE_STORAGE_INTEGRATION` fails with "not authorized to perform sts:AssumeRole".
@@ -152,6 +152,10 @@ Terraform commands go through the Makefile, which sets `AWS_PROFILE=mpr` for Ter
 11. **(M5) No RDS until M8.** In AWS the export stops at S3 (`serving/<export_id>/`). The same export loads into the local Docker Postgres (`make export`, or `make pg-load` without Snowflake). In M8, RDS gets loaded by the same step.
 12. **(M5) Dagster runs inside the Fargate task, with no Dagster UI or daemon in AWS.** Those would be always-on services. The task runs `python -m mpr_pipeline.run monthly_job` in-process. Run history is in `OPS.PIPELINE_RUNS` (status, duration, credits) and CloudWatch Logs. The Dagster schedule `monthly_refresh` exists for a laptop running `dagster dev`, but it's off by default so the two never run the same month.
 13. **(M5) MLflow tracking stays a SQLite file.** The task reads a copy at `s3://<lake>/mlflow/tracking/mlflow.db`. The laptop is the only writer, through `make mlflow-push` or `registry promote`.
+14. **(M6, to confirm) The worker's M6 job is a CSV export.** The brief's worker jobs are the AI ones (briefs, "Ask the data", M7). M6 has no AI, so the queue is shown working with a useful non-AI job: the filtered risk list as a CSV work list, with the disclaimer as its first line. M7 adds its jobs to the same queue.
+15. **(M6, to confirm) A privacy-safe demo mode** (`MASK_PROVIDER_NAMES=true`) replaces names, the shown NPI, city and ZIP with stable pseudonyms in every API response and export. The screenshots use it. A risk tier next to a real person's name, in a file that might one day be public, reads like an accusation. Off by default: investigators see real data.
+16. **(M6, to confirm) Frontend versions:** React Router 7, TanStack Table 8, TypeScript 5.9 and Vite 7 are pinned instead of the newest majors (8, 9, 7, 8), whose APIs are new. Light theme only.
+17. **(M6, to confirm) Sessions:** the token lives in sessionStorage (closing the tab signs out) and expires after `JWT_EXPIRES_MINUTES` (60); there are no refresh tokens. Users are created with `make create-user`; there is no sign-up page.
 
 ## M2 results (checkpoint, 2026-12-15)
 
@@ -423,7 +427,7 @@ Without the OCSP stall, a month like this one should take about 13–14 minutes,
 
 **Alerts:** the SNS email subscription was confirmed by the owner on 2026-12-16 (checked with the CLI), so failure alerts are delivered.
 
-## Open for the owner (M5 checkpoint)
+## Open for the owner (M5 checkpoint, all settled except the Snowflake and GitHub items)
 
 1. ~~Go-ahead for M6~~: given 2026-12-16.
 2. ~~Confirm the M5 choices (Deviations 10–13)~~: approved as recommended, 2026-12-16.
@@ -434,6 +438,71 @@ Without the OCSP stall, a month like this one should take about 13–14 minutes,
    - Before February: pay-as-you-go (about 0.25–0.3 credits a month) or turn the schedule off (`pipeline_schedule_enabled = false`, then apply). Otherwise the 2027-02-12 run fails and emails an alert.
 6. ~~Optional M5b~~: **deferred by the owner on 2026-12-16 ("later").** After the Snowflake trial ends (about 2027-01-28) it needs Snowflake on pay-as-you-go (roughly 3–6 credits for the load), because the 116 M rows are loaded and joined in Snowflake.
 7. **GitHub:** whether and how to push. Nothing is pushed; `m5-production` holds everything.
+
+## M6 results (checkpoint, 2026-12-16)
+
+Branch `m6-app` (from `m5-production`). Everything runs locally; nothing changed in AWS.
+
+**Built:**
+
+| Piece | Where | What |
+|---|---|---|
+| API | `apps/api` (FastAPI) | `/api/auth/login` (argon2 hashes, HS256 JWT), `/api/meta`, `/api/providers` (filters, name/NPI search, whitelisted sort, pagination), `/api/providers/{npi}` (profile), `/api/peers/groups` + `/distribution`, `/api/model`, `/api/health`, `/api/jobs` (CSV exports, status, download, owner-only), `/healthz`. Reads only Postgres. |
+| App schema | `apps/api/migrations` (Alembic), `libs/common/models.py` | schema `app`: `users`, `jobs`. The `serving` tables stay the pipeline's. `python -m mpr_api.cli migrate / create-user / set-password`. |
+| Job queue | `libs/common/jobs.py` | `UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED LIMIT 1)`; 3 attempts (2 retries) with backoff 10 s, 40 s; stale-job requeue; duration, cost and tokens per job |
+| Worker | `apps/worker` | claim, run, record; graceful SIGTERM; `provider_export` writes the CSV to storage (`./data` locally, a Docker volume in Compose) |
+| Web | `apps/web` | React 19 + TypeScript + Vite, Tailwind 4 + shadcn/ui, TanStack Query/Table, Recharts. Pages: sign-in, risk list, provider profile, peer explorer, model, data health. The disclaimer is on the list and the profile. Chart pages are lazy-loaded. |
+| Stack | `infra/docker-compose.yml` | postgres + api (runs migrations) + worker + web (nginx: static app, same-origin `/api`, security headers) + optional Dagster UI. `make stack-up` serves http://localhost:8080. |
+
+**Tests:**
+- 249 Python tests. 26 are new: API routes, auth, filters, export end to end and ownership, queue locking, retries, stale jobs and the worker loop. They run against a throwaway Postgres loaded from the dbt CI build by the real loader.
+- 118 dbt CI checks; 5 web unit tests (Vitest).
+- The Playwright smoke test passes against the Compose stack. It signs in (and rejects a wrong password), works the list, filters, exports, then opens the profile, peer explorer, model and health pages.
+- ruff, mypy and tsc are clean.
+
+**Screenshots** (demo mode, `docs/screenshots/m6/`): `01-login`, `02-risk-list`, `03-risk-list-filtered`, `04-export-job`, `05-provider-profile`, `06-peer-explorer`, `07-model`, `08-data-health`.
+
+**Speed** (local Docker, 1.3 M providers):
+
+| Request | Time |
+|---|---|
+| risk list page | 0.2–0.4 s |
+| name search (ILIKE over 1.3 M rows, no trigram index yet) | about 0.3 s |
+| profile | 15 ms |
+| peer distribution | 60 ms |
+| `/api/meta` | 0.13 s; it was 3.4 s before it read `peer_groups` |
+| CSV export of 1,248 rows | under 0.1 s in the worker |
+
+**Problems found and fixed while building:**
+1. `/api/meta` scanned the 1.3 M-row list: it now uses `peer_groups`.
+2. The DuckDB `sum()` type differed from Snowflake's: `peer_groups` counts are cast to integer.
+3. The model page sorted NULL aliases first: it now uses the latest record.
+4. Screenshot review led to several UI fixes:
+   - "top 0.00%" at the very top of the list
+   - table overflow
+   - ambiguous chart end labels
+   - "NPI NPI"
+   - base rate shown as 0.00%
+   - jsonb reordering the model rows
+   - overlapping table cells
+5. The Compose worker couldn't write the root-owned volume (exports failed twice, then the third retry succeeded after the fix): the images now create `/data` for the app user.
+6. The exported run log stayed "running" after a run that failed after its export: it is refreshed whatever the outcome.
+
+**Disk on the laptop:**
+- The Postgres volume is 9.2 GB: 5.3 GB of tables, plus 4 GB of write-ahead log pre-allocated by the earlier loads. The cap is now 1 GB (`max_wal_size`), and the extra space comes back as later loads reuse those files.
+- The app images are about 0.9 GB (api 416 MB, worker 367 MB, web 93 MB).
+
+**For M8 (noted, not done):**
+- The lake policy and the worker's role need an `exports/` prefix (exports go to a local volume for now).
+- `/api/docs` is public: protect or disable it.
+- Rate-limit login at API Gateway.
+- Add a trigram index for name search.
+- The serving database is about 5.3 GB on a 20 GB RDS disk.
+- **The pipeline image in AWS (`8291740e7177`) predates M6.** It lacks the `peer_groups` integer casts, the plain-English label text and the run-log refresh after failures. The scheduled run still works; push a new image and apply (a new task definition revision) when convenient.
+
+**Open for the owner:**
+1. **Go-ahead for M7** (RAG, "Ask the data", provider briefs, plus their evaluation). The Snowflake trial ending about 2027-01-28 matters for M7: "Ask the data" queries Snowflake as `AGENT_READER`.
+2. Confirm deviations 14–17.
 
 ## Working with the owner
 
