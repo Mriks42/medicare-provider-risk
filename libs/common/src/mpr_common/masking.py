@@ -32,7 +32,7 @@ def mask_row(row: dict[str, Any]) -> dict[str, Any]:
     """Add npi_label; in demo mode also replace identifying fields."""
     npi = str(row.get("npi") or "")
     if not enabled():
-        row["npi_label"] = npi
+        row["npi_label"] = f"NPI {npi}"
         return row
     code = pseudonym(npi, get_settings().jwt_secret or "demo")
     is_org = row.get("is_individual") is False or row.get("entity_code") == "O"
@@ -45,7 +45,7 @@ def mask_row(row: dict[str, Any]) -> dict[str, Any]:
     for f in ("city", "zip5"):
         if f in row:
             row[f] = None
-    row["npi_label"] = "NPI hidden (demo mode)"
+    row["npi_label"] = "NPI hidden"
     return row
 
 

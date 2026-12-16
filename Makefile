@@ -32,6 +32,7 @@ DBT := cd dbt && uv run dbt
 .DEFAULT_GOAL := help
 .PHONY: help setup test lint dagster-dev ingest-dev clean-dev features-dev train-dev train-all train-all-3y feature-examples dbt-ci dbt-parse dbt-build dbt-fixtures tf-outputs tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down \
 	score monitor export monthly mlflow-push pg-up pg-down pg-load pg-psql \
+	stack-up stack-down dagster-ui db-migrate create-user api-dev worker-dev web-dev web-test e2e \
 	pipeline-image pipeline-push pipeline-run-local pipeline-run-aws pipeline-logs
 
 help: ## Show available targets
@@ -136,6 +137,39 @@ pg-load: ## Rebuild local Postgres from the latest serving export in the lake (n
 
 pg-psql: ## psql into local Postgres
 	$(COMPOSE) exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
+# ---------------------------------------------------------------------
+# The app (M6): API, worker, web. Locally with Docker Compose, or as dev servers.
+# ---------------------------------------------------------------------
+stack-up: ## Postgres + API + worker + web at http://localhost:8080 (MASK_PROVIDER_NAMES=true for demos)
+	$(COMPOSE) up -d --build --wait postgres api worker web
+
+stack-down: ## Stop the app stack (data volumes stay)
+	$(COMPOSE) --profile dagster down
+
+dagster-ui: ## Dagster UI in Docker at http://localhost:3000 (browse assets and lineage)
+	$(COMPOSE) --profile dagster up -d --build dagster
+
+db-migrate: ## Apply the app schema migrations (Alembic) to the database in .env
+	uv run python -m mpr_api.cli migrate
+
+create-user: ## Create an investigator: make create-user EMAIL=a@b.org NAME="A B" (asks for a password)
+	uv run python -m mpr_api.cli create-user --email "$(EMAIL)" --name "$(NAME)"
+
+api-dev: ## API with reload on :8000 (exports to ./data, not the lake)
+	STORAGE_BACKEND=local LOCAL_DATA_DIR=./data uv run uvicorn mpr_api.main:app --reload --port 8000
+
+worker-dev: ## Worker against the database in .env (exports to ./data)
+	STORAGE_BACKEND=local LOCAL_DATA_DIR=./data uv run python -m mpr_worker.main
+
+web-dev: ## Vite dev server on :5173, proxying /api to :8000
+	cd apps/web && npm run dev
+
+web-test: ## Type-check, unit tests and build of the web app
+	cd apps/web && npm run typecheck && npm test && npm run build
+
+e2e: ## Playwright smoke test against BASE_URL (default the dev server); SCREENSHOTS=1 saves docs/screenshots/m6
+	set -a && . ./.env && set +a && cd apps/web && npx playwright test
 
 # ---------------------------------------------------------------------
 # Pipeline container (ECR) and the Fargate task

@@ -117,7 +117,7 @@ def test_risk_list_is_ordered_by_rank_and_paginated(
     r = client.get("/api/providers", params={"page_size": 3}, headers=auth).json()
     assert r["total"] == 8 and [i["rank"] for i in r["items"]] == [1, 2, 3]
     assert r["items"][0]["npi"] == "1000000015" and r["items"][0]["tier"] == "high"
-    assert r["items"][0]["npi_label"] == "1000000015"
+    assert r["items"][0]["npi_label"] == "NPI 1000000015"
     page3 = client.get("/api/providers", params={"page_size": 3, "page": 3}, headers=auth).json()
     assert [i["rank"] for i in page3["items"]] == [7, 8]
 
@@ -232,7 +232,7 @@ def test_demo_mode_hides_names_npi_labels_and_cities(
         masked["display_name"].startswith("Provider ")
         and masked["display_name"] != real["display_name"]
     )
-    assert masked["npi_label"] == "NPI hidden (demo mode)" and masked["city"] is None
+    assert masked["npi_label"] == "NPI hidden" and masked["city"] is None
     assert profile["risk"]["display_name"] == masked["display_name"]  # stable pseudonym
 
 

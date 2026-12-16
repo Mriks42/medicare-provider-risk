@@ -1,12 +1,30 @@
-# Local development stack. M5: Postgres (serving database). M6 adds the API, worker, web and
-# Dagster UI services.
+# Local development stack (run from the repo root; make targets wrap these):
 #
-#   make pg-up      start Postgres on 127.0.0.1:5432 (credentials from .env)
-#   make pg-down    stop it (the data volume stays; `docker volume rm mpr_pgdata` to drop it)
+#   make pg-up        Postgres only (pgvector), 127.0.0.1:5432
+#   make stack-up     Postgres + API + worker + web at http://localhost:8080
+#   make stack-down   stop everything (data volumes stay)
+#   make dagster-ui   optional Dagster UI at http://localhost:3000 (browse assets and lineage)
 #
-# The image includes pgvector for the RAG embeddings in M7. The port is bound to localhost only.
+# Secrets come from .env (git-ignored), never from this file. Ports bind to localhost only.
+# The app reads only Postgres; load it from the lake with `make pg-load` (no Snowflake needed).
 
 name: mpr
+
+x-app-env: &app-env
+  ENV: local-docker
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: ${POSTGRES_DB:-mpr}
+  POSTGRES_USER: ${POSTGRES_USER:-mpr}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+  POSTGRES_SSLMODE: disable
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+  JWT_EXPIRES_MINUTES: ${JWT_EXPIRES_MINUTES:-60}
+  # Exports are written to a local volume, never to the lake, in Docker.
+  STORAGE_BACKEND: local
+  LOCAL_DATA_DIR: /data
+  # Privacy-safe demo mode for screenshots: MASK_PROVIDER_NAMES=true make stack-up
+  MASK_PROVIDER_NAMES: ${MASK_PROVIDER_NAMES:-false}
 
 services:
   postgres:
@@ -25,9 +43,55 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-    # The export loads ~12 M rows; give the bulk load room without tuning anything else.
-    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "maintenance_work_mem=512MB", "-c", "max_wal_size=4GB"]
+    # The export loads ~17 M rows; give the bulk load room without tuning anything else.
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "maintenance_work_mem=512MB", "-c", "max_wal_size=1GB"]
+
+  api:
+    build: { context: .., dockerfile: apps/api/Dockerfile }
+    image: mpr-api:local
+    restart: unless-stopped
+    environment: *app-env
+    volumes:
+      - appdata:/data
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  worker:
+    build: { context: .., dockerfile: apps/worker/Dockerfile }
+    image: mpr-worker:local
+    restart: unless-stopped
+    environment: *app-env
+    volumes:
+      - appdata:/data
+    depends_on:
+      api: { condition: service_healthy }  # the API runs the migrations
+
+  web:
+    build: { context: ../apps/web }
+    image: mpr-web:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api: { condition: service_healthy }
+
+  dagster:
+    profiles: ["dagster"]
+    build: { context: .., dockerfile: pipeline/Dockerfile }
+    image: mpr-pipeline:local
+    entrypoint: ["dagster-webserver", "-h", "0.0.0.0", "-p", "3000", "-m", "mpr_pipeline.definitions"]
+    environment:
+      ENV: local-docker
+      SNOWFLAKE_ACCOUNT: ${SNOWFLAKE_ACCOUNT:-}
+      LAKE_BUCKET: ${LAKE_BUCKET:-}
+      DAGSTER_HOME: /tmp/dagster_home
+    ports:
+      - "127.0.0.1:3000:3000"
 
 volumes:
   pgdata:
     name: mpr_pgdata
+  appdata:
+    name: mpr_appdata

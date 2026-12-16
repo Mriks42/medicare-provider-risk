@@ -14,6 +14,7 @@ dependencies = [
     "dbt-duckdb>=1.12.0",
     "psycopg[binary]>=3.2",
     "mpr-ml",
+    "dagster-webserver>=1.13.33",
 ]
 
 [tool.uv.sources]

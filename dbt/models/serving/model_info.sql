@@ -13,8 +13,8 @@ select
     cast(test_year as integer)      as test_year,
     cast(label_window as integer)   as label_window,
     cast(n_features as integer)     as n_features,
-    'label = 1 if the provider received a fraud-related OIG exclusion (LEIE, NPI given by LEIE) '
-    || 'dated in the ' || cast(label_window as varchar) || ' calendar years after the billing year'
+    'A provider-year is positive if OIG excluded the provider for a fraud-related reason within the '
+    || cast(label_window as varchar) || ' calendar years after the billing year, with the NPI listed in LEIE'
                                     as label_definition,
     'Prioritization for investigators, not a fraud verdict.' as disclaimer,
     report,

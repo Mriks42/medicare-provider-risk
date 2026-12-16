@@ -11,7 +11,7 @@ Around the Dagster job it:
   4. records status, duration, failed steps and estimated credits (from this run's own query
      history: warehouse busy time plus the 60 s auto-suspend tail, at the warehouse's rate);
   5. if this run exported the serving tables, refreshes pipeline_runs in that export (and in
-     Postgres) so the data health page shows the final status;
+     Postgres) so the data health page shows the final status, success or failure;
   6. exits non-zero on failure, which fires the task-failure alert in AWS.
 """
 
@@ -286,11 +286,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 run_key,
             ),
         )
-    if status == "success":
-        try:
-            refresh_run_in_export(settings, run_key)
-        except Exception as e:
-            log.warning(f"could not refresh pipeline_runs in the export: {type(e).__name__}: {e}")
+    # Also after a failure: a run can fail after its export (e.g. the Postgres load), and the
+    # exported pipeline_runs would otherwise show it as running forever. refresh_run_in_export
+    # does nothing unless this run made the latest export.
+    try:
+        refresh_run_in_export(settings, run_key)
+    except Exception as e:
+        log.warning(f"could not refresh pipeline_runs in the export: {type(e).__name__}: {e}")
     log.info(
         f"run {run_key}: {status} in {seconds / 60:.1f} min, about {credits} Snowflake credits"
         + (f"; failed steps: {', '.join(failed_steps)}" if failed_steps else "")
