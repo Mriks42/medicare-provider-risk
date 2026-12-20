@@ -57,4 +57,49 @@ def data_health(user: CurrentUser) -> dict[str, Any]:
         "live_check": live_check,
         "drift": drift,
         "export": export,
+        "ai": ai_usage(),
+    }
+
+
+def ai_usage(days: int = 30) -> dict[str, Any] | None:
+    """AI use over the last `days` days (all investigators): jobs, LLM cost and tokens, Snowflake
+    credits of "Ask the data" (estimated from query time), sentences the checkers removed, and
+    the workers that run AI jobs. None before the M7 migration."""
+    window = f"now() - interval '{int(days)} days'"
+    try:
+        jobs = fetch_all(
+            f"select kind, status, count(*) as n, avg(duration_ms)::int as avg_ms from app.jobs "
+            f"where kind in ('ask', 'brief') and created_at > {window} group by 1, 2 order by 1, 2"
+        )
+        llm = fetch_all(
+            "select purpose, model, count(*) as calls, sum(input_tokens + cache_read_tokens "
+            "+ cache_write_tokens) as input_tokens, sum(output_tokens) as output_tokens, "
+            "sum(cost_usd)::float as cost_usd, avg(latency_ms)::int as avg_latency_ms "
+            f"from app.llm_calls where created_at > {window} group by 1, 2 order by 1"
+        )
+        ask = fetch_one(
+            "select count(*) as queries, count(distinct job_id) as questions, "
+            "sum(credits_est)::float as credits_est, "
+            "sum(case when status = 'ok' then 1 else 0 end) as ok, "
+            "sum(case when status in ('error', 'rejected') then 1 else 0 end) as failed "
+            f"from app.ask_queries where created_at > {window}"
+        )
+        removals = fetch_all(
+            "select kind, reason, count(*) as n from app.ai_removals "
+            f"where created_at > {window} group by 1, 2 order by 1, 3 desc"
+        )
+        workers = fetch_all(
+            "select name, kinds, heartbeat_at, info -> 'off' as off from app.workers "
+            "where heartbeat_at > now() - interval '90 seconds' order by name"
+        )
+    except Exception:
+        return None
+    return {
+        "days": days,
+        "jobs": jobs,
+        "llm": llm,
+        "ask": ask,
+        "removals": removals,
+        "workers": workers,
+        "cost_usd": round(sum(r["cost_usd"] or 0 for r in llm), 6),
     }

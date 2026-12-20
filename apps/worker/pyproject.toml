@@ -5,12 +5,14 @@ description = "Medicare Provider Risk job worker: claims jobs from the Postgres 
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "mpr-common",
+    "mpr-ai",
     "sqlalchemy>=2.0",
     "psycopg[binary]>=3.2",
 ]
 
 [tool.uv.sources]
 mpr-common = { workspace = true }
+mpr-ai = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

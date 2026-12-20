@@ -1,4 +1,4 @@
-"""Tables the app owns (schema `app`): investigators and the job queue.
+"""Tables the app owns (schema `app`): investigators, the job queue, AI logs, worker heartbeats.
 
 Migrations live in apps/api/migrations (Alembic). The serving tables are not modelled here:
 the pipeline replaces them on every export, and the API reads them with plain SQL.
@@ -24,7 +24,7 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 APP_SCHEMA = "app"
@@ -90,3 +90,80 @@ class Job(Base):
 
 
 Index("ix_jobs_created_by", Job.created_by, Job.created_at)
+
+
+class LlmCall(Base):
+    """One call to the LLM (M7): purpose, tokens, cost, latency."""
+
+    __tablename__ = "llm_calls"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    job_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("jobs.id", ondelete="CASCADE")
+    )
+    purpose: Mapped[str] = mapped_column(String(50))
+    model: Mapped[str] = mapped_column(String(100))
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cache_read_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cache_write_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), default=Decimal(0))
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    stop_reason: Mapped[str | None] = mapped_column(String(30))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AskQuery(Base):
+    """Every SQL attempt of "Ask the data": question, SQL proposed and run, rows, credits."""
+
+    __tablename__ = "ask_queries"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    job_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("jobs.id", ondelete="CASCADE")
+    )
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    question: Mapped[str] = mapped_column(Text)
+    attempt: Mapped[int] = mapped_column(Integer)
+    sql_proposed: Mapped[str | None] = mapped_column(Text)
+    sql_ran: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20))
+    rows: Mapped[int | None] = mapped_column(Integer)
+    truncated: Mapped[bool | None] = mapped_column(Boolean)
+    elapsed_ms: Mapped[int | None] = mapped_column(Integer)
+    credits_est: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    query_id: Mapped[str | None] = mapped_column(String(100))
+    backend: Mapped[str | None] = mapped_column(String(20))
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AiRemoval(Base):
+    """A sentence the checkers removed from a brief or an answer, and why."""
+
+    __tablename__ = "ai_removals"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    job_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("jobs.id", ondelete="CASCADE")
+    )
+    kind: Mapped[str] = mapped_column(String(20))
+    npi: Mapped[str | None] = mapped_column(String(10))
+    section: Mapped[str | None] = mapped_column(String(30))
+    sentence: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(String(100))
+    detail: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Worker(Base):
+    """Worker heartbeats: which job kinds a live worker can run (the API shows AI features only
+    when a worker that holds the LLM key is alive)."""
+
+    __tablename__ = "workers"
+
+    name: Mapped[str] = mapped_column(String(100), primary_key=True)
+    kinds: Mapped[list[str]] = mapped_column(ARRAY(String(50)))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    heartbeat_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    info: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)

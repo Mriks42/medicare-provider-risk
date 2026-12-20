@@ -51,3 +51,36 @@ def mask_row(row: dict[str, Any]) -> dict[str, Any]:
 
 def mask_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return [mask_row(r) for r in rows]
+
+
+# "Ask the data" returns arbitrary columns: mask by column name.
+TABLE_NAME_COLUMNS = {"provider_name", "display_name", "business_name"}
+TABLE_CLEARED_COLUMNS = {
+    "last_name", "first_name", "middle_name", "last_or_org_name", "credentials",
+    "city", "zip_code", "zip5",
+}  # fmt: skip
+
+
+def mask_table(columns: list[str], rows: list[list[Any]]) -> list[list[Any]]:
+    """In demo mode, replace names, NPIs, cities and ZIPs in a result table by column name."""
+    if not enabled():
+        return rows
+    secret = get_settings().jwt_secret or "demo"
+    lower = [c.lower() for c in columns]
+    npi_at = lower.index("npi") if "npi" in lower else None
+    out = []
+    for row in rows:
+        row = list(row)
+        key = str(row[npi_at]) if npi_at is not None else "|".join(map(str, row))
+        code = pseudonym(key, secret)
+        for i, name in enumerate(lower):
+            if row[i] is None:
+                continue
+            if name in TABLE_NAME_COLUMNS:
+                row[i] = f"Provider {code}"
+            elif name in TABLE_CLEARED_COLUMNS:
+                row[i] = None
+            elif name == "npi":
+                row[i] = f"hidden-{code}"
+        out.append(row)
+    return out

@@ -1,5 +1,4 @@
-"""Background jobs. M6: CSV export of a filtered risk list (an investigator's work list).
-M7 adds briefs and "Ask the data" to the same queue."""
+"""Background jobs: CSV exports of the risk list (M6), "Ask the data" and briefs (M7, routes/ai.py)."""
 
 from __future__ import annotations
 
@@ -46,6 +45,8 @@ def job_view(job: Job) -> dict[str, Any]:
         "finished_at": job.finished_at,
         "duration_ms": job.duration_ms,
         "cost_usd": float(job.cost_usd or 0),
+        "input_tokens": job.input_tokens,
+        "output_tokens": job.output_tokens,
     }
 
 
@@ -68,11 +69,14 @@ def _own_job(session: Session, job_id: uuid.UUID, user: Any) -> Job:
 
 @router.get("")
 def list_jobs(
-    user: CurrentUser, session: Annotated[Session, Depends(get_session)]
+    user: CurrentUser,
+    session: Annotated[Session, Depends(get_session)],
+    kind: Literal["provider_export", "ask", "brief"] | None = None,
 ) -> list[dict[str, Any]]:
-    jobs = session.scalars(
-        select(Job).where(Job.created_by == user.id).order_by(Job.created_at.desc()).limit(20)
-    ).all()
+    query = select(Job).where(Job.created_by == user.id)
+    if kind:
+        query = query.where(Job.kind == kind)
+    jobs = session.scalars(query.order_by(Job.created_at.desc()).limit(20)).all()
     return [job_view(j) for j in jobs]
 
 

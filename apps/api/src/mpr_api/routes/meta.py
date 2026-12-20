@@ -9,6 +9,7 @@ from fastapi import APIRouter
 
 from mpr_api.auth import CurrentUser
 from mpr_api.deps import fetch_all, fetch_one
+from mpr_api.routes.ai import live_ai_kinds
 
 router = APIRouter(prefix="/api", tags=["meta"])
 
@@ -63,6 +64,6 @@ def meta(user: CurrentUser) -> dict[str, Any]:
             {"tier": "elevated", "label": "Elevated", "rule": "next 4% (top 5%)"},
             {"tier": "low", "label": "Low", "rule": "the remaining 95%"},
         ],
-        # M7 turns these on when ANTHROPIC_API_KEY is set; M6 has no AI features.
-        "ai_features": [],
+        # AI job kinds a live worker runs (it holds ANTHROPIC_API_KEY; the API never does).
+        "ai_features": live_ai_kinds(),
     }

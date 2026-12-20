@@ -13,7 +13,7 @@ from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request, Response
 
-from mpr_api.routes import auth, health, jobs, meta, model, peers, providers
+from mpr_api.routes import ai, auth, health, jobs, meta, model, peers, providers
 
 log = logging.getLogger("mpr_api")
 
@@ -22,7 +22,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="Medicare Provider Risk API",
         description="Prioritization for investigators, not a fraud verdict.",
-        version="0.6.0",
+        version="0.7.0",
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
         redoc_url=None,
@@ -35,6 +35,7 @@ def create_app() -> FastAPI:
         peers.router,
         model.router,
         jobs.router,
+        ai.router,
     ):
         app.include_router(router)
 
