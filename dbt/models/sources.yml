@@ -44,6 +44,25 @@ sources:
           dagster:
             asset_key: ["npi_matching"]
 
+  # Written by the Python asset `guidance_docs` (M7). Embeddings are VECTOR(FLOAT, 384) on
+  # Snowflake (the source of record); the CI fixture holds them as JSON text.
+  - name: guidance
+    database: "{{ target.database }}"
+    schema: CLEAN
+    meta:
+      external_location: "read_csv('fixtures/{name}.csv', header = true, all_varchar = true)"
+    tables:
+      - name: guidance_docs
+        description: OIG guidance documents listed on OIG's catalog pages, archived in raw/guidance_docs/.
+        meta:
+          dagster:
+            asset_key: ["guidance_docs_table"]
+      - name: guidance_chunks
+        description: Passages of those documents with their embedding vectors.
+        meta:
+          dagster:
+            asset_key: ["guidance_chunks_table"]
+
   # Written by the Python assets in M5. In CI the same names read small synthetic fixtures.
   - name: ml
     database: "{{ target.database }}"

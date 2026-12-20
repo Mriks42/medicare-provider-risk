@@ -23,6 +23,8 @@ SERVING_TABLES = [
     "live_check",
     "live_check_providers",
     "feature_drift",
+    "guidance_docs",
+    "guidance_chunks",
 ]
 
 

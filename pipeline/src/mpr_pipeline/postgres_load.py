@@ -50,10 +50,14 @@ create table if not exists {q(schema)}.export_log (
 """
 
 
-def pg_type(field: pa.Field, json_columns: Sequence[str] = ()) -> str:
+def pg_type(
+    field: pa.Field, json_columns: Sequence[str] = (), vector_columns: dict[str, int] | None = None
+) -> str:
     t = field.type
     if field.name in json_columns:
         return "jsonb"
+    if vector_columns and field.name in vector_columns:
+        return f"vector({vector_columns[field.name]})"
     if pa.types.is_boolean(t):
         return "boolean"
     if pa.types.is_int8(t) or pa.types.is_int16(t):
@@ -81,7 +85,8 @@ def create_table_sql(
     table: str, schema: pa.Schema, spec: TableSpec | None, pg_schema: str = POSTGRES_SCHEMA
 ) -> str:
     json_cols = spec.json_columns if spec else ()
-    cols = ",\n    ".join(f"{q(f.name)} {pg_type(f, json_cols)}" for f in schema)
+    vec_cols = dict(spec.vector_columns) if spec else {}
+    cols = ",\n    ".join(f"{q(f.name)} {pg_type(f, json_cols, vec_cols)}" for f in schema)
     return f"create table {q(pg_schema)}.{q(table)} (\n    {cols}\n)"
 
 
@@ -111,6 +116,12 @@ def index_plan(table: str, spec: TableSpec | None, pg_schema: str = POSTGRES_SCH
         cols = ", ".join(q(c) for c in index)
         build.append(f"create index {q(f'{new}_ix{i}')} on {s}.{q(new)} ({cols})")
         rename.append(f"alter index {s}.{q(f'{new}_ix{i}')} rename to {q(f'{table}_ix{i}')}")
+    for column, _dims in spec.vector_columns if spec else ():
+        name = f"{new}_{column}_hnsw"
+        build.append(
+            f"create index {q(name)} on {s}.{q(new)} using hnsw ({q(column)} vector_cosine_ops)"
+        )
+        rename.append(f"alter index {s}.{q(name)} rename to {q(f'{table}_{column}_hnsw')}")
     return IndexPlan(build, rename)
 
 
@@ -198,6 +209,9 @@ def prepare_schema(conn: Any, pg_schema: str = POSTGRES_SCHEMA) -> None:
     with conn.cursor() as cur:
         cur.execute(f"create schema if not exists {q(pg_schema)}")
         cur.execute(export_log_ddl(pg_schema))
+        if any(spec.vector_columns for spec in SERVING_TABLES.values()):
+            # pgvector: in the Docker image locally, an allowed extension on RDS (M8)
+            cur.execute("create extension if not exists vector")
 
 
 def load_export(

@@ -14,12 +14,14 @@ dependencies = [
     "dbt-duckdb>=1.12.0",
     "psycopg[binary]>=3.2",
     "mpr-ml",
+    "mpr-ai[ingest]",
     "dagster-webserver>=1.13.33",
 ]
 
 [tool.uv.sources]
 mpr-common = { workspace = true }
 mpr-ml = { workspace = true }
+mpr-ai = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

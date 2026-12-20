@@ -90,3 +90,18 @@
 {% macro default__pctl(expr, fraction) -%}
     quantile_cont({{ expr }}, {{ fraction }})
 {%- endmacro %}
+
+
+{# A VECTOR column as JSON text '[0.1,0.2,...]' (the export's transport; pgvector reads it as is).
+   On the CI target the fixture already holds the JSON text. #}
+{% macro vector_to_json(expr) -%}
+    {{ return(adapter.dispatch('vector_to_json', 'mpr')(expr)) }}
+{%- endmacro %}
+
+{% macro snowflake__vector_to_json(expr) -%}
+    to_json({{ expr }}::array)
+{%- endmacro %}
+
+{% macro default__vector_to_json(expr) -%}
+    cast({{ expr }} as varchar)
+{%- endmacro %}

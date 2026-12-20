@@ -66,7 +66,27 @@ class Settings(BaseSettings):
     worker_job_timeout_seconds: int = 900
 
     # AI features (M7). Empty key: AI features are hidden and the rest of the app works.
+    # Only the worker holds the key; the API learns which AI jobs exist from worker heartbeats.
     anthropic_api_key: str = ""
+    llm_model: str = "claude-haiku-5-5"
+    # Thinking effort for the SQL and brief calls (low | medium | high); answers always use low.
+    llm_effort: str = "medium"
+    # Same model for passages (pipeline) and questions (worker). Changing it means re-embedding:
+    # the guidance asset notices the model change and rebuilds the vectors.
+    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+
+    # "Ask the data": read-only Snowflake user, allow-listed views in MPR.AGENT only.
+    snowflake_agent_user: str = "MPR_AGENT_SVC"
+    snowflake_agent_role: str = "AGENT_READER"
+    snowflake_agent_warehouse: str = "MPR_AGENT_WH"
+    snowflake_agent_private_key_path: str = "./keys/mpr_agent_svc.p8"
+    snowflake_agent_private_key_passphrase: str = ""
+    ask_row_limit: int = 500
+    ask_timeout_seconds: int = 30
+    # Rows of the result the LLM sees when it writes the answer (the investigator sees all).
+    ask_answer_rows: int = 50
+    # Cost guard: AI jobs (questions + briefs) one investigator may start per 24 hours.
+    ai_daily_jobs_per_user: int = 100
 
     @property
     def ai_enabled(self) -> bool:

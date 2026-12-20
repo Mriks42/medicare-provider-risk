@@ -651,6 +651,101 @@ def write_scoring_fixtures(excl_no_npi: str, excl_with_npi: str) -> None:
         ],
     )
 
+    write_guidance_fixtures()
+
+
+# Three made-up guidance documents (real OIG titles would be confusing in a fixture), each cut into
+# short passages. Vectors come from the deterministic hashing embedder: no model download in CI.
+GUIDANCE_DOCS = [
+    (
+        "special-fraud-alerts-9001",
+        "Special Fraud Alert: Laboratory Payments to Referring Physicians (fixture)",
+        "special-fraud-alert",
+        "2014-06-25",
+        [
+            "Laboratories that pay referring physicians for specimen collection, processing or "
+            "packaging may violate the anti-kickback statute when the payments exceed fair market "
+            "value for services actually provided.",
+            "Payments to physicians that are tied to the volume of tests ordered are suspect. "
+            "Physicians who accept such payments may also be liable under the anti-kickback statute.",
+        ],
+    ),
+    (
+        "compliance-guidance-9002",
+        "Compliance Program Guidance for Individual and Small Group Physician Practices (fixture)",
+        "compliance-guidance",
+        "2000-10-05",
+        [
+            "Physician practices should conduct periodic audits of their coding and billing, "
+            "including a review of evaluation and management services billed at the highest levels.",
+            "Common risk areas include billing for services not rendered, upcoding, unbundling, and "
+            "billing for medically unnecessary services.",
+            "A sharp change in billing volume or in services per patient is a reason for the practice "
+            "to review its claims and documentation.",
+        ],
+    ),
+    (
+        "special-advisory-bulletins-9003",
+        "Updated Special Advisory Bulletin on the Effect of Exclusion (fixture)",
+        "special-advisory-bulletin",
+        "2013-05-08",
+        [
+            "No Federal health care program payment may be made for items or services furnished by "
+            "an excluded person or at the direction of an excluded person.",
+            "Providers should screen employees and contractors against the List of Excluded "
+            "Individuals/Entities before hiring and periodically thereafter.",
+        ],
+    ),
+]
+
+
+def write_guidance_fixtures() -> None:
+    from mpr_ai.embeddings import HashingEmbedder, to_pgvector
+
+    embedder = HashingEmbedder()
+    docs, chunks = [], []
+    for doc_id, title, collection, published, passages in GUIDANCE_DOCS:
+        docs.append(
+            {
+                "DOC_ID": doc_id,
+                "TITLE": title,
+                "COLLECTION": collection,
+                "URL": f"https://oig.hhs.gov/documents/{collection}s/{doc_id[-4:]}/fixture.pdf",
+                "PUBLISHED_ON": published,
+                "PUBLISHED_SOURCE": "catalog",
+                "CATALOG_URL": "https://oig.hhs.gov/compliance/alerts/",
+                "STORAGE_URI": f"s3://example-lake/raw/guidance_docs/{doc_id}/fixture.pdf",
+                "SHA256": hashlib.sha256(title.encode()).hexdigest(),
+                "BYTES": "1000",
+                "CONTENT_TYPE": "application/pdf",
+                "PAGES": str(len(passages)),
+                "CHUNKS": str(len(passages)),
+                "WORDS": str(sum(len(t.split()) for t in passages)),
+                "HAS_TEXT": "true",
+                "EMBEDDING_MODEL": embedder.name,
+                "CHUNKER_VERSION": "fixture",
+                "DOWNLOADED_AT": "2026-12-19 00:00:00+00:00",
+                "PROCESSED_AT": "2026-12-19 00:00:00+00:00",
+                "LISTED_AT": "2026-12-19 00:00:00+00:00",
+            }
+        )
+        vectors = embedder.embed([f"{title}\n{t}" for t in passages])
+        for i, (text, vec) in enumerate(zip(passages, vectors, strict=True)):
+            chunks.append(
+                {
+                    "CHUNK_ID": f"{doc_id}#{i:04d}",
+                    "DOC_ID": doc_id,
+                    "ORD": str(i),
+                    "PAGE": str(i + 1),
+                    "TEXT": text,
+                    "N_WORDS": str(len(text.split())),
+                    "EMBEDDING": to_pgvector(vec),
+                    "EMBEDDING_MODEL": embedder.name,
+                }
+            )
+    write("guidance_docs", docs)
+    write("guidance_chunks", chunks)
+
 
 if __name__ == "__main__":
     main()

@@ -20,6 +20,9 @@ class TableSpec:
     primary_key: tuple[str, ...] = ()
     indexes: tuple[tuple[str, ...], ...] = ()
     json_columns: tuple[str, ...] = ()
+    # (column, dimensions): JSON-text vectors in the Parquet become pgvector columns with an
+    # HNSW cosine index (guidance passages, M7).
+    vector_columns: tuple[tuple[str, int], ...] = ()
     # Extra column definitions are never needed: types follow the exported Parquet schema.
     notes: str = field(default="", compare=False)
 
@@ -88,6 +91,18 @@ SERVING_TABLES: dict[str, TableSpec] = {
             "feature_drift",
             "Feature drift (PSI) of the latest scored year against the year before.",
             indexes=(("feature",),),
+        ),
+        TableSpec(
+            "guidance_docs",
+            "OIG guidance documents for the briefs' citations: title, collection, link, date.",
+            primary_key=("doc_id",),
+        ),
+        TableSpec(
+            "guidance_chunks",
+            "Guidance passages with embeddings (pgvector) for retrieval.",
+            primary_key=("chunk_id",),
+            indexes=(("doc_id",),),
+            vector_columns=(("embedding", 384),),
         ),
     ]
 }

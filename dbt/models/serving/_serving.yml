@@ -107,3 +107,26 @@ models:
 
   - name: feature_drift
     description: PSI per feature (and of the model score) for the latest scoring run.
+
+  - name: guidance_docs
+    description: OIG guidance documents (RAG corpus) with title, collection, link and publication date.
+    columns:
+      - name: doc_id
+        data_tests: [not_null, unique]
+      - name: url
+        data_tests: [not_null]
+
+  - name: guidance_chunks
+    description: Guidance passages with embeddings (JSON text), loaded into Postgres as pgvector.
+    columns:
+      - name: chunk_id
+        data_tests: [not_null, unique]
+      - name: doc_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('guidance_docs')
+                field: doc_id
+      - name: embedding
+        data_tests: [not_null]

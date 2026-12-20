@@ -7,6 +7,7 @@ Jobs
   scoring_job     batch scoring with the champion + feature drift
   monitoring_job  source freshness + live check
   export_job      dbt serving layer -> lake Parquet -> Postgres
+  guidance_job    OIG guidance documents -> lake -> passages + vectors (M7), the agent views
   monthly_job     all of the above, in dependency order (what EventBridge runs in AWS)
 
 Schedule: monthly_refresh runs monthly_job on the 12th at 09:00 UTC, after OIG posts the LEIE
@@ -36,6 +37,7 @@ export_dbt_env(settings)
 # Imported after export_dbt_env: loading the dbt project may run `dbt parse` in `dagster dev`.
 from mpr_pipeline.assets.dbt import dbt_project, mpr_dbt_assets  # noqa: E402
 from mpr_pipeline.assets.export import postgres_serving, serving_export  # noqa: E402
+from mpr_pipeline.assets.guidance import guidance_docs  # noqa: E402
 from mpr_pipeline.assets.ingest_cms import (  # noqa: E402
     cms_by_provider_files,
     cms_by_provider_raw_table,
@@ -87,13 +89,22 @@ export_job = dg.define_asset_job(
     description="dbt serving tables -> lake Parquet (serving/) -> Postgres.",
 )
 
+guidance_job = dg.define_asset_job(
+    "guidance_job",
+    selection=dg.AssetSelection.groups("guidance", "agent"),
+    description=(
+        "OIG guidance documents (catalog discovery, lake archive, passages, vectors) and the "
+        "allow-listed AGENT views for Ask the data."
+    ),
+)
+
 monthly_job = dg.define_asset_job(
     "monthly_job",
     selection=dg.AssetSelection.all(),
     config=ALL_YEARS,
     description=(
         "The monthly refresh: ingest (LEIE + any new CMS year), dbt, NPI matching, scoring, "
-        "monitoring, export. Idempotent: files already loaded are skipped, and scoring is "
+        "monitoring, guidance documents, export. Idempotent: files already loaded are skipped, and scoring is "
         "skipped when neither the model nor the features changed."
     ),
 )
@@ -115,6 +126,7 @@ defs = dg.Definitions(
         leie_raw_tables,
         mpr_dbt_assets,
         npi_matching,
+        guidance_docs,
         provider_scoring,
         source_freshness,
         live_check,
@@ -128,6 +140,7 @@ defs = dg.Definitions(
         scoring_job,
         monitoring_job,
         export_job,
+        guidance_job,
         monthly_job,
     ],
     schedules=[monthly_refresh],
