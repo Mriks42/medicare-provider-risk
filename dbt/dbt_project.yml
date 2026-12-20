@@ -36,6 +36,11 @@ models:
     features:
       +schema: FEATURES
       +materialized: table
+    agent:
+      # The allow-list for "Ask the data": views in MPR.AGENT, the only schema the read-only
+      # AGENT_READER role can see (it gets SELECT on future views there, setup.sql A5).
+      +schema: AGENT
+      +materialized: view
     serving:
       # What the app reads (via the S3 export and Postgres). Tables built from scores; views
       # over the OPS monitoring tables, so the export always sees their latest rows.

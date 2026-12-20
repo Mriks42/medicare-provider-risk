@@ -1,0 +1,30 @@
+-- Ask the data: one row per scored provider in the latest data year (the risk list).
+-- A risk tier is a prioritization for investigators, not a fraud verdict.
+select
+    npi,
+    display_name                                            as provider_name,
+    case when is_individual then 'individual' else 'organization' end as entity_type,
+    credentials,
+    specialty,
+    specialty_group,
+    city,
+    state,
+    zip5                                                    as zip_code,
+    ruca_class                                              as urban_rural,
+    data_year,
+    tier                                                    as risk_tier,
+    rank                                                    as risk_rank,
+    percentile                                              as risk_percentile,
+    n_scored                                                as providers_scored,
+    top_reason,
+    prior_year_percentile                                   as prior_year_risk_percentile,
+    prior_year_tier                                         as prior_year_risk_tier,
+    total_beneficiaries                                     as beneficiaries,
+    total_services                                          as services,
+    total_payment_amount                                    as medicare_payment_usd,
+    currently_excluded,
+    excluded_on,
+    exclusion_type,
+    exclusion_fraud_related,
+    model_version
+from {{ ref('provider_risk') }}

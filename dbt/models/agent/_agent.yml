@@ -1,0 +1,197 @@
+version: 2
+
+# The allow-list for "Ask the data": the ONLY objects the read-only AGENT_READER role can query
+# (schema MPR.AGENT). These descriptions are also what the agent retrieves and shows the LLM, so
+# every column says what it means and its unit. Add a view here only if it is safe to expose.
+
+models:
+  - name: agent_providers
+    description: >
+      The current risk list: one row per scored Medicare Part B provider in the latest data year, with the model's risk tier, rank and percentile, the main reason, the provider's
+      specialty, location and billing totals for that year, and whether OIG already excludes them.
+      Use for questions about which providers rank highest, risk tiers, counts of high-risk
+      providers by state or specialty, and individual providers by name or NPI. A risk tier is a
+      prioritization for investigators, not a fraud verdict.
+    columns:
+      - {name: npi, data_type: VARCHAR, description: "National Provider Identifier, 10 digits."}
+      - {name: provider_name, data_type: VARCHAR, description: "Provider's full name (individuals) or organization name."}
+      - {name: entity_type, data_type: VARCHAR, description: "'individual' or 'organization'."}
+      - {name: credentials, data_type: VARCHAR, description: "Credentials as billed, e.g. MD, DO, NP."}
+      - {name: specialty, data_type: VARCHAR, description: "Medicare specialty (provider type), standardized, e.g. 'Internal Medicine', 'Cardiology', 'Nurse Practitioner'."}
+      - {name: specialty_group, data_type: VARCHAR, description: "physician, practitioner, supplier or unmapped."}
+      - {name: city, data_type: VARCHAR, description: "Practice city."}
+      - {name: state, data_type: VARCHAR, description: "Two-letter state or territory code, e.g. 'TX'."}
+      - {name: zip_code, data_type: VARCHAR, description: "Five-digit practice ZIP code."}
+      - {name: urban_rural, data_type: VARCHAR, description: "urban, micropolitan, small_town or rural (from the RUCA code of the practice ZIP)."}
+      - {name: data_year, data_type: NUMBER, description: "Billing year the score is for (the latest scored year)."}
+      - {name: risk_tier, data_type: VARCHAR, description: "'high' = top 1% by rank, 'elevated' = next 4% (top 5%), 'low' = the rest."}
+      - {name: risk_rank, data_type: NUMBER, description: "1 = highest risk among all providers scored that year."}
+      - {name: risk_percentile, data_type: FLOAT, description: "0-100, 100 = highest risk."}
+      - {name: providers_scored, data_type: NUMBER, description: "Number of providers ranked that year."}
+      - {name: top_reason, data_type: VARCHAR, description: "The model's main reason for the score, as a plain-English sentence."}
+      - {name: prior_year_risk_percentile, data_type: FLOAT, description: "The same provider's risk percentile in the previous year (0-100), if scored."}
+      - {name: prior_year_risk_tier, data_type: VARCHAR, description: "The same provider's risk tier in the previous year."}
+      - {name: beneficiaries, data_type: NUMBER, description: "Distinct Medicare beneficiaries served in the data year."}
+      - {name: services, data_type: NUMBER, description: "Services billed in the data year."}
+      - {name: medicare_payment_usd, data_type: FLOAT, description: "Total Medicare payment in the data year, US dollars."}
+      - {name: currently_excluded, data_type: BOOLEAN, description: "True if the provider's NPI is on OIG's current exclusion list (LEIE)."}
+      - {name: excluded_on, data_type: DATE, description: "Date of that exclusion, if excluded."}
+      - {name: exclusion_type, data_type: VARCHAR, description: "LEIE exclusion type code of that exclusion, e.g. 1128a1."}
+      - {name: exclusion_fraud_related, data_type: BOOLEAN, description: "True if that exclusion type counts as fraud-related."}
+      - {name: model_version, data_type: VARCHAR, description: "Version of the model that produced the score."}
+
+  - name: agent_provider_billing
+    description: >
+      Medicare Part B billing history: one row per provider and billing year for EVERY provider
+      and every year loaded (from 2013), with beneficiaries, services, charges and payments,
+      per-beneficiary and per-service ratios, year-over-year change, and peer comparisons within
+      the same specialty. Use for trends over years, totals or averages for a specialty, state or
+      year, and comparisons of a provider with peers. No risk scores here (see providers).
+    columns:
+      - {name: npi, data_type: VARCHAR, description: "National Provider Identifier, 10 digits."}
+      - {name: data_year, data_type: NUMBER, description: "Billing year (from 2013)."}
+      - {name: entity_type, data_type: VARCHAR, description: "'individual' or 'organization'."}
+      - {name: specialty, data_type: VARCHAR, description: "Medicare specialty that year, standardized, e.g. 'Cardiology'."}
+      - {name: specialty_group, data_type: VARCHAR, description: "physician, practitioner, supplier or unmapped."}
+      - {name: state, data_type: VARCHAR, description: "Two-letter state code that year."}
+      - {name: urban_rural, data_type: VARCHAR, description: "urban, micropolitan, small_town or rural."}
+      - {name: beneficiaries, data_type: NUMBER, description: "Distinct Medicare beneficiaries served."}
+      - {name: services, data_type: NUMBER, description: "Services billed."}
+      - {name: distinct_hcpcs_codes, data_type: NUMBER, description: "Number of distinct HCPCS procedure codes billed."}
+      - {name: submitted_charges_usd, data_type: FLOAT, description: "Total submitted charges, US dollars."}
+      - {name: allowed_amount_usd, data_type: FLOAT, description: "Total Medicare allowed amount, US dollars."}
+      - {name: medicare_payment_usd, data_type: FLOAT, description: "Total Medicare payment, US dollars."}
+      - {name: payment_per_beneficiary_usd, data_type: FLOAT, description: "Medicare payment divided by beneficiaries, US dollars."}
+      - {name: services_per_beneficiary, data_type: FLOAT, description: "Services divided by beneficiaries."}
+      - {name: payment_per_service_usd, data_type: FLOAT, description: "Medicare payment divided by services, US dollars."}
+      - {name: payment_change_vs_prior_year, data_type: FLOAT, description: "(payment this year - payment last year) / payment last year, as a fraction: -0.8 means down 80%. NULL in a provider's first year."}
+      - {name: drug_payment_share, data_type: FLOAT, description: "Share of Medicare payment that was for drugs, 0-1."}
+      - {name: payment_per_beneficiary_z_in_specialty_state, data_type: FLOAT, description: "z-score (log scale) of payment per beneficiary versus providers of the same specialty in the same state that year; above 3 is an extreme outlier."}
+      - {name: payment_per_beneficiary_pctl_in_specialty, data_type: FLOAT, description: "Percentile (0-100) of payment per beneficiary among the same specialty nationally that year."}
+      - {name: services_per_beneficiary_pctl_in_specialty, data_type: FLOAT, description: "Percentile (0-100) of services per beneficiary among the same specialty nationally that year."}
+      - {name: medicare_payment_pctl_in_specialty, data_type: FLOAT, description: "Percentile (0-100) of total Medicare payment among the same specialty nationally that year."}
+
+  - name: agent_provider_risk_history
+    description: >
+      Risk scores per provider and billing year (the scored years) from the latest scoring run of each
+      model version: how a provider's risk rank, percentile and tier changed across years.
+    columns:
+      - {name: npi, data_type: VARCHAR, description: "National Provider Identifier."}
+      - {name: data_year, data_type: NUMBER, description: "Billing year scored."}
+      - {name: model_version, data_type: VARCHAR, description: "Model version that produced the score."}
+      - {name: risk_rank, data_type: NUMBER, description: "1 = highest risk that year."}
+      - {name: risk_percentile, data_type: FLOAT, description: "0-100, 100 = highest risk."}
+      - {name: risk_tier, data_type: VARCHAR, description: "high (top 1%), elevated (top 5%) or low."}
+      - {name: providers_scored, data_type: NUMBER, description: "Providers ranked that year."}
+      - {name: scored_at, data_type: TIMESTAMP, description: "When the scores were computed."}
+
+  - name: agent_exclusions
+    description: >
+      OIG List of Excluded Individuals/Entities (LEIE): every exclusion seen since archiving
+      began, current and reinstated, with the exclusion type, date, state, specialty and whether
+      the type counts as fraud-related. Use for questions about excluded providers, exclusions
+      by year, type or state, and reinstatements. npi is often empty for older or non-billing
+      individuals.
+    columns:
+      - {name: exclusion_id, data_type: VARCHAR, description: "Stable id of the exclusion record."}
+      - {name: entity_type, data_type: VARCHAR, description: "'individual' or 'organization'."}
+      - {name: last_name, data_type: VARCHAR, description: "Individual's last name."}
+      - {name: first_name, data_type: VARCHAR, description: "Individual's first name."}
+      - {name: business_name, data_type: VARCHAR, description: "Organization name, or an individual's business."}
+      - {name: npi, data_type: VARCHAR, description: "NPI as listed by OIG, often empty."}
+      - {name: general_category, data_type: VARCHAR, description: "LEIE general category, e.g. 'IND- LIC HC SERV PRO', 'BUSINESS'."}
+      - {name: leie_specialty, data_type: VARCHAR, description: "Specialty as written in the LEIE, e.g. 'NURSE/NURSES AIDE'."}
+      - {name: city, data_type: VARCHAR, description: "City in the LEIE record."}
+      - {name: state, data_type: VARCHAR, description: "Two-letter state code in the LEIE record."}
+      - {name: exclusion_type, data_type: VARCHAR, description: "Exclusion type code, e.g. 1128a1 (program-related conviction), 1128b4 (license revocation)."}
+      - {name: exclusion_authority, data_type: VARCHAR, description: "Section of the Social Security Act, e.g. 1128(a)(1)."}
+      - {name: exclusion_description, data_type: VARCHAR, description: "Plain-English meaning of the exclusion type."}
+      - {name: fraud_related, data_type: BOOLEAN, description: "True if this exclusion type counts as fraud-related for the model's labels."}
+      - {name: excluded_on, data_type: DATE, description: "Date the exclusion took effect."}
+      - {name: exclusion_year, data_type: NUMBER, description: "Year of excluded_on."}
+      - {name: reinstated_on, data_type: DATE, description: "Reinstatement date, if reinstated."}
+      - {name: listing_status, data_type: VARCHAR, description: "current, reinstated, or no_longer_listed."}
+
+  - name: agent_exclusion_types
+    description: >
+      Reference list of LEIE exclusion type codes: legal authority, meaning, and whether the
+      project counts the type as fraud-related (and why).
+    columns:
+      - {name: exclusion_type, data_type: VARCHAR, description: "Code, e.g. 1128a1."}
+      - {name: authority, data_type: VARCHAR, description: "Section of the Social Security Act."}
+      - {name: description, data_type: VARCHAR, description: "What the exclusion type means."}
+      - {name: fraud_related, data_type: BOOLEAN, description: "Counts as fraud-related for the labels."}
+      - {name: rationale, data_type: VARCHAR, description: "Why it does or does not count as fraud-related."}
+
+  - name: agent_peer_groups
+    description: >
+      Peer distributions in the latest scored year: per specialty and state (state 'ALL' =
+      the specialty nationally), the number of providers, how many are in the high and elevated
+      risk tiers, and the median, 90th and 99th percentile of payment per beneficiary, services
+      per beneficiary, payment per service and total payment.
+    columns:
+      - {name: data_year, data_type: NUMBER, description: "Billing year (the latest)."}
+      - {name: specialty, data_type: VARCHAR, description: "Medicare specialty."}
+      - {name: state, data_type: VARCHAR, description: "Two-letter state code, or 'ALL' for the national row."}
+      - {name: providers, data_type: NUMBER, description: "Providers in the group."}
+      - {name: high_tier_providers, data_type: NUMBER, description: "Providers in the high risk tier (top 1%)."}
+      - {name: elevated_tier_providers, data_type: NUMBER, description: "Providers in the elevated risk tier (next 4%)."}
+      - {name: payment_per_beneficiary_median_usd, data_type: FLOAT, description: "Median payment per beneficiary, US dollars."}
+      - {name: payment_per_beneficiary_p90_usd, data_type: FLOAT, description: "90th percentile of payment per beneficiary."}
+      - {name: payment_per_beneficiary_p99_usd, data_type: FLOAT, description: "99th percentile of payment per beneficiary."}
+      - {name: services_per_beneficiary_median, data_type: FLOAT, description: "Median services per beneficiary."}
+      - {name: services_per_beneficiary_p90, data_type: FLOAT, description: "90th percentile of services per beneficiary."}
+      - {name: payment_per_service_median_usd, data_type: FLOAT, description: "Median payment per service."}
+      - {name: medicare_payment_median_usd, data_type: FLOAT, description: "Median total Medicare payment per provider."}
+      - {name: medicare_payment_p90_usd, data_type: FLOAT, description: "90th percentile of total Medicare payment per provider."}
+      - {name: medicare_payment_p99_usd, data_type: FLOAT, description: "99th percentile of total Medicare payment per provider."}
+
+  - name: agent_state_summary
+    description: >
+      Medicare Part B totals per state and billing year over all providers: number of
+      providers, beneficiaries, services, total Medicare payment and average payment per provider.
+      Use for state-level totals and trends. Beneficiaries are summed over providers, so a person
+      seen by two providers counts twice.
+    columns:
+      - {name: data_year, data_type: NUMBER, description: "Billing year."}
+      - {name: state, data_type: VARCHAR, description: "Two-letter state code."}
+      - {name: providers, data_type: NUMBER, description: "Providers billing in the state that year."}
+      - {name: beneficiaries, data_type: NUMBER, description: "Sum of providers' beneficiary counts (not unique people)."}
+      - {name: services, data_type: NUMBER, description: "Services billed."}
+      - {name: medicare_payment_usd, data_type: FLOAT, description: "Total Medicare payment, US dollars."}
+      - {name: avg_payment_per_provider_usd, data_type: FLOAT, description: "Average Medicare payment per provider, US dollars."}
+
+  - name: agent_specialty_summary
+    description: >
+      Medicare Part B totals per specialty and billing year over all providers: number
+      of providers, beneficiaries, services, total Medicare payment and average payment per
+      provider. Use for specialty-level totals, rankings of specialties and trends.
+    columns:
+      - {name: data_year, data_type: NUMBER, description: "Billing year."}
+      - {name: specialty, data_type: VARCHAR, description: "Medicare specialty."}
+      - {name: specialty_group, data_type: VARCHAR, description: "physician, practitioner, supplier or unmapped."}
+      - {name: providers, data_type: NUMBER, description: "Providers in the specialty that year."}
+      - {name: beneficiaries, data_type: NUMBER, description: "Sum of providers' beneficiary counts (not unique people)."}
+      - {name: services, data_type: NUMBER, description: "Services billed."}
+      - {name: medicare_payment_usd, data_type: FLOAT, description: "Total Medicare payment, US dollars."}
+      - {name: avg_payment_per_provider_usd, data_type: FLOAT, description: "Average Medicare payment per provider, US dollars."}
+
+  - name: agent_live_check
+    description: >
+      Model validation against new exclusions: for each monthly LEIE file, how many providers it
+      newly excluded for fraud, how many billed in the scored year before, the median risk
+      percentile the model had given them, and how many were in its top 1%, 5% and 10% (a random
+      ranking would put 1%, 5% and 10% there).
+    columns:
+      - {name: leie_month, data_type: VARCHAR, description: "Month of the LEIE file, YYYY-MM."}
+      - {name: check_kind, data_type: VARCHAR, description: "prospective (scores existed before the file) or retrospective (current scores applied to past months)."}
+      - {name: model_version, data_type: VARCHAR, description: "Model version checked."}
+      - {name: published_on, data_type: DATE, description: "When OIG published the file."}
+      - {name: scored_year, data_type: NUMBER, description: "Billing year of the scores used."}
+      - {name: new_exclusions, data_type: NUMBER, description: "All new exclusions in the file."}
+      - {name: fraud_related_exclusions, data_type: NUMBER, description: "New exclusions of fraud-related types."}
+      - {name: fraud_excluded_in_scored_year, data_type: NUMBER, description: "Fraud-related newly excluded providers who were scored (billed in the scored year)."}
+      - {name: median_percentile, data_type: FLOAT, description: "Median risk percentile (0-100) the model gave them."}
+      - {name: in_top_1pct, data_type: NUMBER, description: "How many of them were in the model's top 1%."}
+      - {name: in_top_5pct, data_type: NUMBER, description: "How many were in the top 5%."}
+      - {name: in_top_10pct, data_type: NUMBER, description: "How many were in the top 10%."}
