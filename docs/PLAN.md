@@ -203,6 +203,8 @@ Each match gets a confidence of `high`, `medium` or `low`, and only `high` match
 
 That is about 85 documents. The originals are stored under `raw/guidance_docs/` together with their URL and publication date. They are chunked by section, and citations link back to the original URL. Byte sizes are recorded on download in M7.
 
+**As built (M7, 2026-12-19):** the three OIG catalog pages above list 91 documents (15 Special Fraud Alerts, 21 bulletins, 33 other guidance, 18 compliance guidance, 4 exclusion guidance; 29 MB). 87 have a text layer and give 2,906 passages of about 200 words; 4 scanned PDFs are listed but not searchable. The CMS MLN booklet was left out: no CMS catalog page links to it, and URLs come only from catalogs (STATUS.md, deviation 18). Embeddings: `all-MiniLM-L6-v2`, chosen on the retrieval evaluation (`docs/ai_eval.md`).
+
 ## 4. LEIE limitations
 
 These go into the model card and the data health page.
@@ -473,6 +475,8 @@ Storage stays under 20 GB, which costs less than $1 a month. The resource monito
 ### 10.5 Claude API (M7)
 
 Briefs and "Ask the data" use `claude-haiku-5-5` by default. Per-call token counts and cost are logged in the job table. Exact pricing is checked in M7 and reported in `docs/COSTS.md`.
+
+**Checked in M7 (2026-12-19):** `claude-haiku-5-5` costs $0.10 per million input tokens and $0.50 per million output tokens (thinking tokens count as output; prompts here stay far below the 100K-token threshold where the rate rises). Estimated about $0.001 per question (SQL + answer calls) and $0.002 per brief. Every call is logged in `app.llm_calls` and summed on the data health page; `docs/COSTS.md` (M8) will report measured monthly totals.
 
 ## 11. Snowflake trial end and AWS Free plan end
 

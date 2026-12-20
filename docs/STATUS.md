@@ -1,6 +1,6 @@
 # Status and handoff
 
-Last updated: 2026-12-16, at the M6 checkpoint: the investigator app runs locally in Docker Compose. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
+Last updated: 2026-12-19, at the M7 checkpoint: AI features (guidance RAG, Ask the data, verified briefs) are built, tested and partly evaluated; the LLM parts of the evaluation wait for an API key. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
 
 ## Milestones
 
@@ -12,8 +12,9 @@ Last updated: 2026-12-16, at the M6 checkpoint: the investigator app runs locall
 | M3: features and labels | Done; decisions taken (see "M3 results") | `m3-features-labels`, which contains M2 |
 | M4: all years, models, evaluation | Done; owner said go for M5 | `m4-models`, which contains M3 |
 | M5: scoring, monitoring, export, schedule, Fargate | Done; deployed to AWS and run once (see "M5 AWS run"). Owner approved deviations 10–13 and said go for M6 (2026-12-16) | `m5-production`, which contains M4 |
-| M6: API, worker, job queue, investigator app (local, Docker Compose) | **Done; screenshots delivered, waiting for the owner's go-ahead (see "M6 results")** | `m6-app`, which contains M5 |
-| M7–M8 | Not started | |
+| M6: API, worker, job queue, investigator app (local, Docker Compose) | Done. Owner approved deviations 14–17 and said go for M7 (2026-12-19) | `m6-app`, which contains M5 |
+| M7: AI features (RAG, Ask the data, briefs) + evaluation | **Built and tested; evaluation done except the two parts that need `ANTHROPIC_API_KEY` (see "M7 results")** | `m7-ai`, which contains M6 |
+| M8 | Not started | |
 
 Branches are local only. Nothing is pushed: the owner's rule is "don't push". Nothing has been merged to `main` yet either; ask the owner before merging.
 
@@ -37,7 +38,8 @@ Branches are local only. Nothing is pushed: the owner's rule is "don't push". No
   - ECR `mpr-dev/pipeline`: image `8291740e7177`, 440 MB compressed (pushed with a build attestation, so 3 ECR entries; later builds skip it)
 - Nothing hourly-billed while idle. Only the task bills, while it runs.
 - `s3://<lake>/mlflow/tracking/mlflow.db`: copy of the MLflow tracking DB that the Fargate task reads (`make mlflow-push`).
-- `s3://<lake>/serving/<export_id>/`: Parquet exports of the serving tables (about 1.7 GB each, mostly `provider_years`), and `serving/latest.json`.
+- `s3://<lake>/serving/<export_id>/`: Parquet exports of the serving tables (about 1.7 GB each, mostly `provider_years`), and `serving/latest.json`. The latest (`20261220T035555Z-db7806a3`, M7) includes `guidance_docs` and `guidance_chunks`.
+- `s3://<lake>/raw/guidance_docs/<doc_id>/`: the 91 OIG guidance originals (29 MB) with a `meta.json` each (M7).
 
 **Snowflake** (Enterprise trial with $400 of credits, ending about 2027-01-28; region AWS_US_EAST_2):
 - **setup.sql Part A has been run**:
@@ -79,6 +81,10 @@ Branches are local only. Nothing is pushed: the owner's rule is "don't push". No
   - `ML.SCORES` (3,786,375 rows: 2022, 2023, 2024 from scoring run `93efcf39…`), `ML.SCORE_RUNS`, `ML.MODELS`
   - `OPS.FEATURE_DRIFT`, `OPS.SOURCE_FRESHNESS`, `OPS.LIVE_CHECK_PROVIDERS`, `OPS.DBT_RESULTS`, `OPS.PIPELINE_RUNS`
   - `SERVING`: tables `PROVIDER_RISK` (1,296,739), `PROVIDER_SCORES` (3,786,375), `PROVIDER_YEARS` (11,667,791), `PEER_GROUPS` (5,089); views `MODEL_INFO`, `DATA_FRESHNESS`, `PIPELINE_RUNS`, `DBT_RESULTS`, `LIVE_CHECK`, `LIVE_CHECK_PROVIDERS`, `FEATURE_DRIFT`
+- Built in M7:
+  - `CLEAN.GUIDANCE_DOCS` (91 OIG documents) and `CLEAN.GUIDANCE_CHUNKS` (2,906 passages with `VECTOR(FLOAT, 384)` embeddings, the source of record), written by the `guidance_docs` asset
+  - `SERVING.GUIDANCE_DOCS`, `SERVING.GUIDANCE_CHUNKS` (exported to Postgres)
+  - nine views in `AGENT` (the allow-list for Ask the data): `PROVIDERS`, `PROVIDER_BILLING`, `PROVIDER_RISK_HISTORY`, `EXCLUSIONS`, `EXCLUSION_TYPES`, `PEER_GROUPS`, `STATE_SUMMARY`, `SPECIALTY_SUMMARY`, `LIVE_CHECK`. `AGENT_READER` reads them; it was checked that it cannot read SERVING or CLEAN or create anything.
 - Credits used: about 0.45 through M1, about 1.3 in M2 (most of it from flushing the API cache every 200 answers during the 90-minute matching run; now every 2,500), about 0.2 in M3, about 0.3 in M4. Total about 3.2 of the trial.
 
 **Local machine** (macOS, zsh):
@@ -90,7 +96,8 @@ Branches are local only. Nothing is pushed: the owner's rule is "don't push". No
   - `SNOWFLAKE_ACCOUNT`
   - `JWT_SECRET`
 - `keys/` holds the two Snowflake private keys, plus filled copies of the setup SQL. It's git-ignored.
-- Docker Compose Postgres (`make pg-up`, pgvector image, 127.0.0.1:5432, volume `mpr_pgdata`) holds schema `serving` loaded from the latest export.
+- Docker Compose Postgres (`make pg-up`, pgvector image, 127.0.0.1:5432, volume `mpr_pgdata`) holds schema `serving` loaded from the latest export (with `guidance_chunks` as a pgvector column, HNSW index) and schema `app` (migrations 0001, 0002).
+- App images (M7): `mpr-worker:local` 2.39 GB (torch CPU 705 MB, the embedding model 88 MB), `mpr-api:local` 416 MB, `mpr-web:local` 93 MB.
 - Docker image `mpr-pipeline:8291740e7177` (linux/arm64, 1.97 GB) built by `make pipeline-image`.
 - `~/.aws/config` profiles:
   - `mpr` is the owner's `aws login` session. It is used for Terraform.
@@ -134,13 +141,21 @@ make api-dev / worker-dev / web-dev   # or run each piece with reload (web on :5
 make web-test                      # tsc + vitest + build
 make e2e                           # Playwright smoke test (BASE_URL=http://localhost:8080 for the stack; SCREENSHOTS=1)
 make dagster-ui                    # optional Dagster UI in Docker on :3000
+
+# M7
+make guidance                      # OIG catalogs -> raw/guidance_docs -> passages + vectors (Snowflake) + AGENT views (~2 min)
+make export                        # carries guidance_chunks to Postgres (pgvector) with the rest
+make ai-eval                       # retrieval + checker evaluation, no LLM -> docs/ai_eval.md
+make ai-eval PART="ask brief"      # the LLM parts (needs ANTHROPIC_API_KEY in .env; Snowflake for ask)
+make stack-up                      # the worker offers Ask the data and briefs when it has the key
+SCREENSHOTS=1 make e2e BASE_URL=http://localhost:8080   # with MASK_PROVIDER_NAMES=true; AI shots go to docs/screenshots/m7
 ```
 
-249 Python tests, 118 dbt CI checks, 5 web unit tests and the Playwright smoke test pass in M6; ruff, mypy and tsc are clean. Every job run through `mpr_pipeline.run` lands in `MPR.OPS.PIPELINE_RUNS`.
+344 Python tests, 138 dbt CI checks, 5 web unit tests and 2 Playwright tests pass in M7 (249, 118, 5, 1 in M6); ruff, mypy and tsc are clean. Every job run through `mpr_pipeline.run` lands in `MPR.OPS.PIPELINE_RUNS`.
 
 Terraform commands go through the Makefile, which sets `AWS_PROFILE=mpr` for Terraform only. Pipeline commands take `AWS_PROFILE=mpr-pipeline` from `.env`.
 
-## Deviations from the brief (1–13 approved by the owner, 10–13 on 2026-12-16; 14–17 are M6 choices to confirm)
+## Deviations from the brief (1–17 approved by the owner: 10–13 on 2026-12-16, 14–17 on 2026-12-19; 18–24 are M7 choices to confirm)
 
 1. **App Runner → ECS Fargate + API Gateway HTTP API (VPC Link + Cloud Map).** App Runner is closed to new AWS customers.
 2. **Snowflake loads through an internal stage, not the S3 external stage.** The account is an AWS "projects" account, and its unmodifiable managed RCP `DenyAnyoneOutsideMyOrgAndAWS` denies `sts:*` and `s3:*` to principals outside the AWS organization, Snowflake's IAM user included. `SYSTEM$VALIDATE_STORAGE_INTEGRATION` fails with "not authorized to perform sts:AssumeRole".
@@ -161,10 +176,17 @@ Terraform commands go through the Makefile, which sets `AWS_PROFILE=mpr` for Ter
 11. **(M5) No RDS until M8.** In AWS the export stops at S3 (`serving/<export_id>/`). The same export loads into the local Docker Postgres (`make export`, or `make pg-load` without Snowflake). In M8, RDS gets loaded by the same step.
 12. **(M5) Dagster runs inside the Fargate task, with no Dagster UI or daemon in AWS.** Those would be always-on services. The task runs `python -m mpr_pipeline.run monthly_job` in-process. Run history is in `OPS.PIPELINE_RUNS` (status, duration, credits) and CloudWatch Logs. The Dagster schedule `monthly_refresh` exists for a laptop running `dagster dev`, but it's off by default so the two never run the same month.
 13. **(M5) MLflow tracking stays a SQLite file.** The task reads a copy at `s3://<lake>/mlflow/tracking/mlflow.db`. The laptop is the only writer, through `make mlflow-push` or `registry promote`.
-14. **(M6, to confirm) The worker's M6 job is a CSV export.** The brief's worker jobs are the AI ones (briefs, "Ask the data", M7). M6 has no AI, so the queue is shown working with a useful non-AI job: the filtered risk list as a CSV work list, with the disclaimer as its first line. M7 adds its jobs to the same queue.
-15. **(M6, to confirm) A privacy-safe demo mode** (`MASK_PROVIDER_NAMES=true`) replaces names, the shown NPI, city and ZIP with stable pseudonyms in every API response and export. The screenshots use it. A risk tier next to a real person's name, in a file that might one day be public, reads like an accusation. Off by default: investigators see real data.
-16. **(M6, to confirm) Frontend versions:** React Router 7, TanStack Table 8, TypeScript 5.9 and Vite 7 are pinned instead of the newest majors (8, 9, 7, 8), whose APIs are new. Light theme only.
-17. **(M6, to confirm) Sessions:** the token lives in sessionStorage (closing the tab signs out) and expires after `JWT_EXPIRES_MINUTES` (60); there are no refresh tokens. Users are created with `make create-user`; there is no sign-up page.
+14. **(M6, approved) The worker's M6 job is a CSV export.** The brief's worker jobs are the AI ones (briefs, "Ask the data", M7). M6 has no AI, so the queue is shown working with a useful non-AI job: the filtered risk list as a CSV work list, with the disclaimer as its first line. M7 adds its jobs to the same queue.
+15. **(M6, approved) A privacy-safe demo mode** (`MASK_PROVIDER_NAMES=true`) replaces names, the shown NPI, city and ZIP with stable pseudonyms in every API response and export. The screenshots use it. A risk tier next to a real person's name, in a file that might one day be public, reads like an accusation. Off by default: investigators see real data.
+16. **(M6, approved) Frontend versions:** React Router 7, TanStack Table 8, TypeScript 5.9 and Vite 7 are pinned instead of the newest majors (8, 9, 7, 8), whose APIs are new. Light theme only.
+17. **(M6, approved) Sessions:** the token lives in sessionStorage (closing the tab signs out) and expires after `JWT_EXPIRES_MINUTES` (60); there are no refresh tokens. Users are created with `make create-user`; there is no sign-up page.
+18. **(M7, to confirm) RAG corpus = OIG catalogs only (91 documents).** PLAN.md also listed the CMS MLN booklet "Medicare Fraud & Abuse", but no CMS catalog page links to it (checked `cms.gov/fraud` and the MLN compliance pages), and the rule is to discover URLs from catalogs. 4 of the 91 are scanned PDFs without a text layer: listed, not searchable (no OCR).
+19. **(M7, to confirm) Embedding model `all-MiniLM-L6-v2` (384 dimensions)**, chosen on the evaluation over `bge-small-en-v1.5`: equal or better on both retrieval tests, about 3 times faster to embed on a CPU, smaller. Changing it later re-embeds automatically (the asset compares models).
+20. **(M7, to confirm) The API never holds the LLM key.** Only the worker gets `ANTHROPIC_API_KEY`; it registers the `ask` and `brief` jobs only when it can run them and publishes them in `app.workers` heartbeats. The app shows AI features only while such a worker is alive. Without a key, the app works and the AI features are hidden.
+21. **(M7, to confirm) Briefs never send identity to the LLM.** Facts contain no name, NPI, address or city; the brief says "the provider". In demo mode, Ask the data results are masked before the LLM writes the answer.
+22. **(M7, to confirm) Additions beyond the brief:** (a) the Ask the data answer is checked like a brief: a sentence whose number is not in the query result is removed; (b) a per-investigator cap of 100 AI jobs per 24 hours (`AI_DAILY_JOBS_PER_USER`); (c) verdict language ("committed fraud", "is guilty", ...) is removed from briefs and answers.
+23. **(M7, to confirm) Schema retrieval at view level, top 4 views to the LLM (6 on the retry).** With 9 views every question's views are in the top 4 (eval). It keeps prompts short now and scales when views are added.
+24. **(M7, to confirm) The worker image is 2.4 GB** because sentence-transformers needs torch (CPU-only wheels; the CUDA build would be several GB more). For M8: about 0.7 GB compressed in ECR (a few cents a month) and a slower first pull on Fargate. A lighter ONNX runtime would need a different library than the brief's sentence-transformers.
 
 ## M2 results (checkpoint, 2026-12-15)
 
@@ -510,8 +532,63 @@ Branch `m6-app` (from `m5-production`). Everything runs locally; nothing changed
 - **The pipeline image in AWS (`8291740e7177`) predates M6.** It lacks the `peer_groups` integer casts, the plain-English label text and the run-log refresh after failures. The scheduled run still works; push a new image and apply (a new task definition revision) when convenient.
 
 **Open for the owner:**
-1. **Go-ahead for M7** (RAG, "Ask the data", provider briefs, plus their evaluation). The Snowflake trial ending about 2027-01-28 matters for M7: "Ask the data" queries Snowflake as `AGENT_READER`.
-2. Confirm deviations 14–17.
+1. ~~Go-ahead for M7~~: given 2026-12-19 ("keep the local Postgres": kept).
+2. ~~Confirm deviations 14–17~~: approved 2026-12-19.
+
+## M7 results (checkpoint, 2026-12-19)
+
+Branch `m7-ai` (from `m6-app`). Nothing changed in AWS.
+
+**Built:**
+
+| Piece | Where | What |
+|---|---|---|
+| Guidance corpus | `ai/src/mpr_ai/rag`, `pipeline/.../assets/guidance.py` | OIG's three catalog pages are parsed at run time (titles, collections, publication dates from the date headings; landing pages followed to the complete PDF): 91 documents, archived in `raw/guidance_docs/`. Text extracted (pypdf, BeautifulSoup), cut into ~200-word passages with 40-word overlap, embedded with MiniLM. Snowflake `VECTOR` table is the source of record; the export carries it to Postgres (pgvector, HNSW). Incremental: only new or changed documents are re-embedded. |
+| Agent views | `dbt/models/agent` | 9 documented views in `MPR.AGENT`; `_agent.yml` is the allow-list, the LLM's schema and the retrieval documents. A test keeps the docs equal to the real columns. |
+| Ask the data | `ai/src/mpr_ai/ask` | Schema retrieval (top 4 views) -> Claude writes one SELECT (structured output) -> sqlglot safety check (one query; only AGENT views or its own CTEs; no DML/DDL, `INTO`, `FOR UPDATE`, `TABLE(...)`, `LATERAL`, stages, `SYSTEM$`/`RESULT_SCAN`/`GET_DDL`...; row limit 500) -> Snowflake as `AGENT_READER` (30 s) -> one refine on rejection, error or no rows -> a short answer whose numbers must be in the result -> chart chosen from the result's shape. The investigator sees answer, chart, table and the exact SQL. |
+| Briefs | `ai/src/mpr_ai/brief` | Facts computed from the serving tables (risk, reasons, history, billing, peers, exclusion status; no identity) + 5 retrieved passages (max 2 per document) -> Claude writes sentences with fact ids and verbatim quotes -> the checker keeps a sentence only if every number rounds correctly to a cited fact and every quote is in its cited passage (and shares content words with the sentence). Labelled "AI-generated, verified against data". |
+| Worker + API | `apps/worker/.../ai.py`, `apps/api/.../routes/ai.py`, migration 0002 | `ask` and `brief` jobs on the existing queue (max 2 attempts). Logs: `app.llm_calls` (tokens, cost, latency per call), `app.ask_queries` (every SQL attempt, rows, credits), `app.ai_removals` (every removed sentence and why). Heartbeats in `app.workers`. Daily cap per user. AI usage on `/api/health`. |
+| Web | `AskPage.tsx`, `BriefCard.tsx`, data health card | Ask page, brief card on the profile, AI usage card; all hidden without an AI worker. |
+| Evaluation | `ai/src/mpr_ai/eval`, `make ai-eval` | Five parts; `docs/ai_eval.md`. |
+| Images | Dockerfiles, Compose | Worker and pipeline images include `mpr_ai` and the baked embedding model (offline at run time). The agent's Snowflake key is a Compose secret. |
+
+**Evaluation** (`docs/ai_eval.md`):
+
+| Part | Result |
+|---|---|
+| Guidance retrieval, 30 cases, production pgvector search | recall@5 **100%**, recall@1 73%, MRR 0.83, 5.6 ms per search |
+| Embedding models (in memory) | MiniLM recall@5 100%, MRR 0.834; bge-small 97%, 0.819 (and 3x slower to embed) |
+| Schema retrieval, 50 questions, 9 views | needed views in the top 4: **100%**; top 1: 60% (random: 11%) |
+| Brief checker, 30 providers, correct-by-construction briefs | **0 of 536** correct sentences removed |
+| Brief checker, 7 kinds of planted errors | **2,403 of 2,410 caught (99.7%)**. All 7 misses: a changed small number that happened to round to another number in the same cited fact ("reason 4 of 3" accepted as a rounding of "3.9 services per beneficiary"). Kept as a documented limit: closing it would also reject correct roundings. |
+| Ask the data, 50 questions vs independent answers | **not run: needs `ANTHROPIC_API_KEY`** (`make ai-eval PART=ask`) |
+| Real briefs, 30 providers, + planted errors in the LLM's sentences | **not run: needs `ANTHROPIC_API_KEY`** (`make ai-eval PART=brief`) |
+
+Without a key, all LLM paths are tested with a scripted fake LLM (end to end through the worker, Postgres, pgvector and the DuckDB copy of the agent views). The request shape was checked against the installed SDK's types (anthropic 2.23: `output_config.effort` + `format: json_schema`, cached system block).
+
+**Checked for real (no LLM involved):**
+- `AGENT_READER` from the laptop and from inside the worker container (secret-mounted key): reads AGENT views; `SELECT` on SERVING/CLEAN fails to compile; `CREATE TABLE` is an access-control error.
+- In the container, the baked model loads offline in 3.8 s; a pgvector search over 2,906 passages takes about 50 ms.
+- `guidance_job`: 91 documents, 1.7 minutes, about 0.04 credits. Export with the guidance tables: 19.6 minutes from the laptop (mostly the 1.5 GB `provider_years` upload), about 0.08 credits.
+
+**Cost:**
+- Claude: `claude-haiku-5-5` at $0.10 / $0.50 per million input / output tokens. Estimated about $0.001 per question and $0.002 per brief (thinking tokens count as output); the full LLM evaluation (50 questions + 30 briefs) about **$0.10-0.20**. Measured costs are logged per call and shown on the data health page.
+- Snowflake in M7 so far: about 0.17 credits on the pipeline warehouse, 0.05 on the agent warehouse (a handful of test queries, each paying the 60-second resume minimum). The Ask evaluation should add about 0.1-0.2. Total for the project so far: about 5.2 credits of the trial.
+- AWS: 29 MB of guidance originals plus one more serving export (1.65 GB, expires after 180 days): a few cents a month. No hourly resources.
+
+**Problems found and fixed while building:**
+1. Old OIG HTML pages leave `<p>` unclosed, which `html.parser` nests: a letter came out as 9 words. Extraction now marks block boundaries and takes all text.
+2. Archived compliance guides inherited the date of the last heading above them; dates now reset per catalog section, and undated documents take the first date in their text (marked "document text").
+3. torch came from PyPI with CUDA on Linux because it was only a transitive dependency; it is now direct, so the CPU index applies.
+4. dbt model names must be unique: the agent models are `agent_<view>`, and an alias macro keeps the Snowflake view names clean.
+5. The guidance-index check had an ambiguous column (`embedding_model` in both tables): `brief` was silently not offered. Found by the worker test.
+6. The pipeline Dockerfile listed only the M5 workspace members; its next build would have failed. All three images now list every member.
+
+**Open for the owner:**
+1. **Add `ANTHROPIC_API_KEY` to `.env`** so the two LLM parts of the evaluation can run (`make ai-eval PART="ask brief"`, about $0.10-0.20 of Claude usage and 0.1-0.2 Snowflake credits), plus the M7 screenshots (`docs/screenshots/m7`). Then `make stack-up` shows the AI features.
+2. Confirm deviations 18–24.
+3. **Snowflake trial (about 2027-01-28):** Ask the data queries Snowflake as `AGENT_READER`. After the trial it works only on pay-as-you-go (each question resumes the agent warehouse: at least 60 seconds, about 0.017 credits). Briefs, RAG and the rest of the app need no Snowflake.
+4. Go-ahead for M8.
 
 ## Working with the owner
 

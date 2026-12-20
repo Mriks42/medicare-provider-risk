@@ -21,6 +21,8 @@ Data + ML platform (AWS, Snowflake, Dagster, dbt) that ranks Medicare providers 
 - `make ingest-dev`: Dagster ingest of the dev years plus LEIE into S3 and Snowflake RAW. It's idempotent.
 - `make clean-dev`: dbt clean layer → `npi_matching` (NPI Registry API, cached in S3 + Snowflake) → dbt. Fast when the cache is warm.
 - `make dbt-ci`: dbt build on synthetic fixtures with dbt-duckdb. `make dbt-build`: dbt on Snowflake. `make dbt-parse` writes the manifest Dagster needs.
+- `make guidance`: OIG guidance documents to the lake, passages and vectors to Snowflake, and the AGENT views (M7). `make export` then carries them to Postgres (pgvector).
+- `make ai-eval`: the AI evaluation without an LLM; `make ai-eval PART="ask brief"` runs the LLM parts (needs `ANTHROPIC_API_KEY`). Writes `docs/ai_eval.md`.
 - `make dagster-dev`: Dagster UI
 - `make tf-plan`, `make tf-apply`, `make tf-outputs`: Terraform for `infra/terraform/environments/dev`. These use AWS profile `mpr`.
 - If AWS credentials expired: `aws login --profile mpr`
