@@ -13,6 +13,7 @@ const ProviderPage = lazy(() => import("@/pages/ProviderPage").then((m) => ({ de
 const PeersPage = lazy(() => import("@/pages/PeersPage").then((m) => ({ default: m.PeersPage })));
 const ModelPage = lazy(() => import("@/pages/ModelPage").then((m) => ({ default: m.ModelPage })));
 const HealthPage = lazy(() => import("@/pages/HealthPage").then((m) => ({ default: m.HealthPage })));
+const AskPage = lazy(() => import("@/pages/AskPage").then((m) => ({ default: m.AskPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -54,6 +55,7 @@ export function App() {
                 <Route path="peers" element={<PeersPage />} />
                 <Route path="model" element={<ModelPage />} />
                 <Route path="health" element={<HealthPage />} />
+                <Route path="ask" element={<AskPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>

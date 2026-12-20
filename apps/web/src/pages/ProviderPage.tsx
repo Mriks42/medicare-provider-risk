@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { Link, useParams } from "react-router";
+import { BriefCard } from "@/components/BriefCard";
 import { PercentileLines, SimpleBars } from "@/components/charts";
 import { Disclaimer } from "@/components/Disclaimer";
 import { ErrorNote, StatTile } from "@/components/PageHeader";
@@ -10,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type PeerGroup, type Profile, type ProviderYear } from "@/lib/api";
 import { fmt } from "@/lib/format";
+import { useMeta } from "@/lib/jobs";
 
 const MEASURES = [
   { key: "pay_per_bene", label: "Payment per beneficiary", format: fmt.money },
@@ -24,6 +26,7 @@ export function ProviderPage() {
     queryKey: ["provider", npi],
     queryFn: () => api<Profile>(`/api/providers/${npi}`),
   });
+  const meta = useMeta();
 
   if (profile.isLoading) {
     return (
@@ -106,6 +109,8 @@ export function ProviderPage() {
           This provider is not in the latest scored year; billing history only.
         </p>
       )}
+
+      {r && meta.data?.ai_features.includes("brief") && <BriefCard npi={p.npi} />}
 
       {r && (
         <Card>

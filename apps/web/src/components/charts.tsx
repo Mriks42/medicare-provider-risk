@@ -246,3 +246,62 @@ export function HorizontalBars({
     </ResponsiveContainer>
   );
 }
+
+/** Up to three series over years on a free scale ("Ask the data" trends). */
+export function ValueLines({
+  data,
+  x,
+  series,
+  format,
+  height = 220,
+}: {
+  data: readonly object[];
+  x: string;
+  series: { key: string; label: string }[];
+  format: (v: number) => string;
+  height?: number;
+}) {
+  return (
+    <div className="space-y-2">
+      <Legend items={series.map((s, i) => ({ label: s.label, color: SERIES[i] }))} />
+      <ResponsiveContainer width="100%" height={height}>
+        <LineChart data={data as Row[]} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+          <CartesianGrid {...GRID} />
+          <XAxis dataKey={x} {...AXIS} padding={{ left: 12, right: 12 }} />
+          <YAxis {...AXIS} axisLine={false} width={64} tickFormatter={(v) => format(Number(v))} />
+          <Tooltip
+            cursor={{ stroke: "var(--chart-axis)" }}
+            content={({ active, payload, label }) =>
+              active && payload?.length ? (
+                <TooltipBox
+                  title={String(label)}
+                  rows={payload.map((p) => {
+                    const i = series.findIndex((s) => s.key === p.dataKey);
+                    return {
+                      label: series[i]?.label ?? String(p.dataKey),
+                      value: p.value == null ? "-" : format(Number(p.value)),
+                      color: SERIES[i],
+                    };
+                  })}
+                />
+              ) : null
+            }
+          />
+          {series.map((s, i) => (
+            <Line
+              key={s.key}
+              dataKey={s.key}
+              name={s.label}
+              stroke={SERIES[i]}
+              strokeWidth={2}
+              dot={{ r: 4, strokeWidth: 2, stroke: "var(--chart-surface)", fill: SERIES[i] }}
+              activeDot={{ r: 5, strokeWidth: 2, stroke: "var(--chart-surface)" }}
+              connectNulls
+              isAnimationActive={false}
+            />
+          ))}
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}

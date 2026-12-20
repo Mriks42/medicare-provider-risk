@@ -5,7 +5,7 @@ import { ErrorNote, PageHeader, StatTile } from "@/components/PageHeader";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api } from "@/lib/api";
+import { api, type AiUsage } from "@/lib/api";
 import { fmt } from "@/lib/format";
 
 interface Source {
@@ -54,6 +54,7 @@ interface Health {
   live_check: LiveCheckRow[];
   drift: { feature: string; label: string; psi: number | null; level: string; ref_year: number; cur_year: number }[];
   export: { export_id: string; loaded_at: string; tables: number; rows: number } | null;
+  ai: AiUsage | null;
 }
 
 const STATUS: Record<string, { icon: typeof CheckCircle2; label: string; className: string }> = {
@@ -286,6 +287,58 @@ export function HealthPage() {
           />
         </CardContent>
       </Card>
+
+      {h.ai && <AiUsageCard ai={h.ai} />}
     </div>
+  );
+}
+
+function AiUsageCard({ ai }: { ai: AiUsage }) {
+  const count = (kind: string) => ai.jobs.filter((j) => j.kind === kind).reduce((n, j) => n + j.n, 0);
+  const dropped = ai.removals.reduce((n, r) => n + r.n, 0);
+  const worker = ai.workers[0];
+  const off = worker?.off ? Object.entries(worker.off) : [];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">AI features, last {ai.days} days</CardTitle>
+        <CardDescription>
+          Ask the data and briefs, all investigators. Snowflake credits are estimated from query time (the warehouse
+          bills at least 60 seconds each time it resumes).
+          {worker
+            ? ` Live worker runs: ${worker.kinds.join(", ")}.`
+            : " No worker is running AI jobs right now (no AI key, or the worker is down)."}
+          {off.length > 0 && ` Off: ${off.map(([k, v]) => `${k} (${v})`).join("; ")}.`}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <StatTile label="Questions" value={fmt.int(count("ask"))} hint={`${fmt.int(ai.ask?.queries ?? 0)} SQL queries run`} />
+          <StatTile label="Briefs" value={fmt.int(count("brief"))} hint={`${fmt.int(dropped)} sentences dropped by checkers`} />
+          <StatTile label="LLM cost" value={`$${ai.cost_usd.toFixed(2)}`} hint={ai.llm[0]?.model ?? "no calls"} />
+          <StatTile label="Snowflake credits" value={(ai.ask?.credits_est ?? 0).toFixed(3)} hint="estimated, agent warehouse" />
+        </div>
+        {ai.removals.length > 0 && (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="text-xs">Checker</TableHead>
+                <TableHead className="text-xs">Why a sentence was dropped</TableHead>
+                <TableHead className="text-right text-xs">Sentences</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {ai.removals.map((r) => (
+                <TableRow key={`${r.kind}-${r.reason}`}>
+                  <TableCell>{r.kind === "brief" ? "Brief" : "Answer"}</TableCell>
+                  <TableCell>{r.reason}</TableCell>
+                  <TableCell className="tabular text-right">{fmt.int(r.n)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
   );
 }

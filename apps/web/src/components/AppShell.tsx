@@ -1,4 +1,4 @@
-import { Activity, BarChart3, Boxes, ListOrdered, LogOut, ShieldCheck } from "lucide-react";
+import { Activity, BarChart3, Boxes, ListOrdered, LogOut, MessageSquareText, ShieldCheck } from "lucide-react";
 import { Suspense } from "react";
 import { NavLink, Outlet } from "react-router";
 import {
@@ -10,17 +10,22 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth";
+import { useMeta } from "@/lib/jobs";
 import { cn } from "@/lib/utils";
 
 const NAV = [
   { to: "/", label: "Risk list", icon: ListOrdered, end: true },
   { to: "/peers", label: "Peer explorer", icon: Boxes },
+  { to: "/ask", label: "Ask the data", icon: MessageSquareText, feature: "ask" },
   { to: "/model", label: "Model", icon: BarChart3 },
   { to: "/health", label: "Data health", icon: Activity },
 ];
 
 export function AppShell() {
   const { user, logout } = useAuth();
+  const meta = useMeta();
+  // AI features appear only while a worker that runs them is alive (it holds the AI key).
+  const nav = NAV.filter((n) => !n.feature || meta.data?.ai_features.includes(n.feature));
   return (
     <div className="flex min-h-screen">
       <div className="hidden w-56 shrink-0 border-r bg-sidebar md:block">
@@ -30,7 +35,7 @@ export function AppShell() {
           <span className="text-sm font-semibold tracking-tight">Medicare Provider Risk</span>
         </div>
         <nav className="flex flex-col gap-0.5" aria-label="Main">
-          {NAV.map(({ to, label, icon: Icon, end }) => (
+          {nav.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}

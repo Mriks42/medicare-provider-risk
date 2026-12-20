@@ -208,17 +208,102 @@ export interface Distribution {
   outliers: (RiskRow & { value: number; z: number | null })[];
 }
 
-export interface Job {
+export interface ExportResult {
+  rows?: number;
+  filename?: string;
+  bytes?: number;
+}
+
+export interface Job<R = ExportResult> {
   id: string;
   kind: string;
   status: "queued" | "running" | "succeeded" | "failed";
   payload: Record<string, unknown>;
-  result: { rows?: number; filename?: string; bytes?: number } | null;
+  result: R | null;
   error: string | null;
   attempts: number;
   max_attempts: number;
   created_at: string;
   finished_at: string | null;
   duration_ms: number | null;
+  cost_usd: number;
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+}
+
+// ---------------------------------------------------------------------------
+// AI features (M7): results of the `ask` and `brief` jobs
+// ---------------------------------------------------------------------------
+export type Cell = string | number | boolean | null;
+
+export interface Removed {
+  sentence?: string;
+  text?: string;
+  section?: string;
+  reason: string;
+  detail: string;
+}
+
+export interface AskResult {
+  question: string;
+  status: "answered" | "no_rows" | "unanswerable" | "failed";
+  answer: string;
+  label: string;
+  note: string;
+  sql: string | null;
+  views_offered: string[];
+  columns: string[];
+  rows: Cell[][];
+  row_count: number;
+  truncated: boolean;
+  chart: { type: "line" | "bar"; x: string; y: string[] } | null;
+  attempts: { n: number; status: string; error: string | null; rows: number; elapsed_ms: number; sql: string | null }[];
+  removed: Removed[];
+  cost_usd: number;
+  credits_est: number;
+  backend: string;
+}
+
+export interface BriefFact {
+  id: string;
+  topic: string;
+  text: string;
+}
+
+export interface BriefPassage {
+  id: string;
+  doc_id: string;
+  title: string;
+  url: string;
+  link: string;
+  published: string | null;
+  collection: string;
+  page: number | null;
+  text: string;
+  cited: boolean;
+}
+
+export interface BriefResult {
+  npi: string;
+  label: string;
+  disclaimer: string;
+  sections: { key: string; title: string; sentences: { text: string; facts: string[]; passages: string[] }[] }[];
+  facts: BriefFact[];
+  passages: BriefPassage[];
+  removed: Removed[];
+  stats: { proposed: number; kept: number; removed: number };
+  cost_usd: number;
+  model_version: string | null;
+  data_year: number | null;
+  generated_at: string;
+}
+
+export interface AiUsage {
+  days: number;
+  jobs: { kind: string; status: string; n: number; avg_ms: number | null }[];
+  llm: { purpose: string; model: string; calls: number; input_tokens: number; output_tokens: number; cost_usd: number; avg_latency_ms: number | null }[];
+  ask: { queries: number; questions: number; credits_est: number | null; ok: number | null; failed: number | null } | null;
+  removals: { kind: string; reason: string; n: number }[];
+  workers: { name: string; kinds: string[]; heartbeat_at: string; off: Record<string, string> | null }[];
   cost_usd: number;
 }
