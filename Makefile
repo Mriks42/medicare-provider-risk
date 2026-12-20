@@ -31,7 +31,7 @@ DBT := cd dbt && uv run dbt
 
 .DEFAULT_GOAL := help
 .PHONY: help setup test lint dagster-dev ingest-dev clean-dev features-dev train-dev train-all train-all-3y feature-examples dbt-ci dbt-parse dbt-build dbt-fixtures tf-outputs tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down \
-	score monitor export monthly mlflow-push pg-up pg-down pg-load pg-psql \
+	score monitor export monthly guidance ai-eval mlflow-push pg-up pg-down pg-load pg-psql \
 	stack-up stack-down dagster-ui db-migrate create-user api-dev worker-dev web-dev web-test e2e \
 	pipeline-image pipeline-push pipeline-run-local pipeline-run-aws pipeline-logs
 
@@ -50,7 +50,7 @@ test: ## Run the Python tests
 lint: ## Lint, check formatting and type-check
 	uv run ruff check .
 	uv run ruff format --check .
-	uv run mypy libs/common/src pipeline/src ml/src apps/api/src apps/worker/src
+	uv run mypy libs/common/src pipeline/src ml/src ai/src apps/api/src apps/worker/src
 
 dagster-dev: ## Open the Dagster UI at http://localhost:3000
 	@mkdir -p $(DAGSTER_HOME)
@@ -117,6 +117,16 @@ export: dbt-parse ## dbt serving tables -> lake Parquet (serving/) -> local Post
 monthly: dbt-parse ## The full monthly refresh, exactly as EventBridge runs it in AWS
 	@mkdir -p $(DAGSTER_HOME)
 	$(RUN_JOB) monthly_job
+
+guidance: dbt-parse ## OIG guidance docs -> lake -> passages + vectors (Snowflake), and the AGENT views (M7)
+	@mkdir -p $(DAGSTER_HOME)
+	$(RUN_JOB) guidance_job
+
+# PART=guidance|schema|checker|ask|brief|all (several: PART="ask brief"). The default runs the
+# parts that need no LLM; ask and brief need ANTHROPIC_API_KEY (and Snowflake for ask).
+AI_EVAL_PARTS ?= $(or $(PART),guidance schema checker)
+ai-eval: ## AI evaluation -> docs/ai_eval.md (PART=ask|brief|all; default: the parts without an LLM)
+	uv run python -m mpr_ai.eval.run $(foreach p,$(AI_EVAL_PARTS),--part $(p))
 
 mlflow-push: ## Upload mlruns/mlflow.db to the lake (the copy the Fargate task reads)
 	uv run python -m mpr_ml.registry push
