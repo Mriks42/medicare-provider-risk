@@ -10,6 +10,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock .python-version ./
 COPY libs/common/pyproject.toml libs/common/pyproject.toml
 COPY ml/pyproject.toml ml/pyproject.toml
+COPY ai/pyproject.toml ai/pyproject.toml
 COPY pipeline/pyproject.toml pipeline/pyproject.toml
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
 COPY apps/worker/pyproject.toml apps/worker/pyproject.toml

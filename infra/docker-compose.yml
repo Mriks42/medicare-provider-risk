@@ -62,7 +62,18 @@ services:
     build: { context: .., dockerfile: apps/worker/Dockerfile }
     image: mpr-worker:local
     restart: unless-stopped
-    environment: *app-env
+    environment:
+      <<: *app-env
+      # AI jobs (M7). Without ANTHROPIC_API_KEY the worker offers no AI jobs and the app hides
+      # them. Only the worker gets the key; the API learns what is available from heartbeats.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-claude-haiku-5-5}
+      LLM_EFFORT: ${LLM_EFFORT:-medium}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+      # "Ask the data" runs in Snowflake as the read-only MPR_AGENT_SVC user (AGENT_READER).
+      SNOWFLAKE_ACCOUNT: ${SNOWFLAKE_ACCOUNT:-}
+      SNOWFLAKE_AGENT_PRIVATE_KEY_PATH: /run/secrets/snowflake_agent_key
+    secrets: [snowflake_agent_key]
     volumes:
       - appdata:/data
     depends_on:
@@ -95,3 +106,8 @@ volumes:
     name: mpr_pgdata
   appdata:
     name: mpr_appdata
+
+secrets:
+  # The agent user's private key, mounted read-only at /run/secrets/ (never an env var or image).
+  snowflake_agent_key:
+    file: ${SNOWFLAKE_AGENT_KEY_FILE:-../keys/mpr_agent_svc.p8}

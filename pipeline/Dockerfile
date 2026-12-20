@@ -22,16 +22,25 @@ WORKDIR /app
 COPY pyproject.toml uv.lock .python-version ./
 COPY libs/common/pyproject.toml libs/common/pyproject.toml
 COPY ml/pyproject.toml ml/pyproject.toml
+COPY ai/pyproject.toml ai/pyproject.toml
 COPY pipeline/pyproject.toml pipeline/pyproject.toml
+COPY apps/api/pyproject.toml apps/api/pyproject.toml
+COPY apps/worker/pyproject.toml apps/worker/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --package mpr-pipeline --no-install-workspace
 
 COPY libs/common libs/common
 COPY ml ml
+COPY ai ai
 COPY pipeline pipeline
 COPY dbt dbt
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --package mpr-pipeline
+
+# The sentence-transformers model for embeddings, baked in: no download at run time.
+ARG EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+RUN HF_HOME=/app/models /app/.venv/bin/python -c \
+    "from sentence_transformers import SentenceTransformer as S; S('${EMBEDDING_MODEL}', device='cpu')"
 
 # Dagster reads dbt/target/manifest.json. Parsing needs no connection; the dummy values only
 # satisfy env_var() in profiles.yml.
@@ -58,6 +67,9 @@ ENV PATH=/app/.venv/bin:$PATH \
     DAGSTER_HOME=/tmp/dagster_home \
     MLFLOW_TRACKING_DB=/tmp/mlflow/mlflow.db \
     MPR_ML_CACHE=/tmp/ml_cache \
+    HF_HOME=/app/models \
+    HF_HUB_OFFLINE=1 \
+    TOKENIZERS_PARALLELISM=false \
     GIT_SHA=$GIT_SHA \
     IMAGE_TAG=$GIT_SHA
 
