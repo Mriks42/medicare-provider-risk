@@ -23,6 +23,8 @@ class TableSpec:
     # (column, dimensions): JSON-text vectors in the Parquet become pgvector columns with an
     # HNSW cosine index (guidance passages, M7).
     vector_columns: tuple[tuple[str, int], ...] = ()
+    # Text columns searched with ILIKE '%term%': a trigram (pg_trgm) GIN index makes that fast.
+    trgm_columns: tuple[str, ...] = ()
     # Extra column definitions are never needed: types follow the exported Parquet schema.
     notes: str = field(default="", compare=False)
 
@@ -37,6 +39,7 @@ SERVING_TABLES: dict[str, TableSpec] = {
             primary_key=("npi",),
             indexes=(("rank",), ("tier", "rank"), ("state", "rank"), ("specialty", "rank")),
             json_columns=("reasons",),
+            trgm_columns=("display_name",),
         ),
         TableSpec(
             "provider_scores",

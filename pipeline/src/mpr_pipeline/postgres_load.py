@@ -98,7 +98,12 @@ class IndexPlan:
     rename: list[str]
 
 
-def index_plan(table: str, spec: TableSpec | None, pg_schema: str = POSTGRES_SCHEMA) -> IndexPlan:
+def index_plan(
+    table: str,
+    spec: TableSpec | None,
+    pg_schema: str = POSTGRES_SCHEMA,
+    columns: Sequence[str] | None = None,
+) -> IndexPlan:
     s = q(pg_schema)
     new = f"{table}__new"
     build: list[str] = []
@@ -116,7 +121,16 @@ def index_plan(table: str, spec: TableSpec | None, pg_schema: str = POSTGRES_SCH
         cols = ", ".join(q(c) for c in index)
         build.append(f"create index {q(f'{new}_ix{i}')} on {s}.{q(new)} ({cols})")
         rename.append(f"alter index {s}.{q(f'{new}_ix{i}')} rename to {q(f'{table}_ix{i}')}")
+    present = set(columns) if columns is not None else None  # the export's columns, if known
+    for column in spec.trgm_columns if spec else ():
+        if present is not None and column not in present:
+            continue
+        name = f"{new}_{column}_trgm"
+        build.append(f"create index {q(name)} on {s}.{q(new)} using gin ({q(column)} gin_trgm_ops)")
+        rename.append(f"alter index {s}.{q(name)} rename to {q(f'{table}_{column}_trgm')}")
     for column, _dims in spec.vector_columns if spec else ():
+        if present is not None and column not in present:
+            continue
         name = f"{new}_{column}_hnsw"
         build.append(
             f"create index {q(name)} on {s}.{q(new)} using hnsw ({q(column)} vector_cosine_ops)"
@@ -151,7 +165,7 @@ def load_table(
     schema = parquet.schema_arrow
     s = q(pg_schema)
     new = f"{name}__new"
-    plan = index_plan(name, spec, pg_schema)
+    plan = index_plan(name, spec, pg_schema, schema.names)
     columns = ", ".join(q(f.name) for f in schema)
     with conn.transaction(), conn.cursor() as cur:
         cur.execute(f"drop table if exists {s}.{q(new)}")
@@ -207,11 +221,17 @@ def connect(settings: Settings) -> Any:
 
 def prepare_schema(conn: Any, pg_schema: str = POSTGRES_SCHEMA) -> None:
     with conn.cursor() as cur:
-        cur.execute(f"create schema if not exists {q(pg_schema)}")
+        # only when missing: `create schema if not exists` needs CREATE on the database even when
+        # the schema is there, and on RDS mpr_loader owns `serving` but may not create schemas
+        cur.execute("select 1 from pg_namespace where nspname = %s", (pg_schema,))
+        if cur.fetchone() is None:
+            cur.execute(f"create schema {q(pg_schema)}")
         cur.execute(export_log_ddl(pg_schema))
         if any(spec.vector_columns for spec in SERVING_TABLES.values()):
-            # pgvector: in the Docker image locally, an allowed extension on RDS (M8)
+            # pgvector: in the Docker image locally; on RDS created by `mpr_api.cli bootstrap-db`
             cur.execute("create extension if not exists vector")
+        if any(spec.trgm_columns for spec in SERVING_TABLES.values()):
+            cur.execute("create extension if not exists pg_trgm")
 
 
 def load_export(

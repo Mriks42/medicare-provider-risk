@@ -138,7 +138,8 @@ def test_postgres_types_and_ddl() -> None:
     assert '"reasons" jsonb' in ddl and '"currently_excluded" boolean' in ddl
     plan = index_plan("provider_risk", spec)
     assert 'primary key ("npi")' in plan.build[0]
-    assert len(plan.build) == 1 + len(spec.indexes) == len(plan.rename)
+    assert len(plan.build) == 1 + len(spec.indexes) + len(spec.trgm_columns) == len(plan.rename)
+    assert any("gin_trgm_ops" in b for b in plan.build)
     assert '"provider_risk_ix0"' in plan.rename[1]
 
 

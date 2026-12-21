@@ -287,6 +287,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if settings.aws_profile:  # boto3 reads it when its first session is created
         os.environ.setdefault("AWS_PROFILE", settings.aws_profile)
+    if args.job == "postgres_load":
+        # The latest serving export from S3 into Postgres, with no Snowflake (M8: `make app-load`
+        # fills a new or restored RDS). Not a Dagster job, so not in OPS.PIPELINE_RUNS.
+        from mpr_common.storage import build_storage
+        from mpr_pipeline.postgres_load import load_export
+        from mpr_pipeline.serving_export import read_manifest
+
+        store = build_storage(settings)
+        manifest = read_manifest(store)
+        log.info(f"loading export {manifest.export_id} into {settings.postgres_host}")
+        for r in load_export(settings, store, manifest):
+            log.info(f"  {r['table']}: {r['rows']:,} rows in {r['seconds']}s")
+        return 0
+
     from mpr_pipeline.definitions import defs
 
     job = defs.get_job_def(args.job)
