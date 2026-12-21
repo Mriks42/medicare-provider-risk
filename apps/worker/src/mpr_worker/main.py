@@ -143,13 +143,15 @@ def main() -> None:
             except Exception:
                 log.exception("heartbeat failed")
             last_beat = now
-        if loops % STALE_CHECK_EVERY == 1:
-            with sessions() as session:
-                n = jobs.requeue_stale(session, settings.worker_job_timeout_seconds)
-                session.commit()
-            if n:
-                log.warning("requeued %d stale job(s)", n)
         try:
+            # inside the try: a database that is down (or not bootstrapped yet) means back off and
+            # retry, not crash, so ECS doesn't count failed tasks against the deployment
+            if loops % STALE_CHECK_EVERY == 1:
+                with sessions() as session:
+                    n = jobs.requeue_stale(session, settings.worker_job_timeout_seconds)
+                    session.commit()
+                if n:
+                    log.warning("requeued %d stale job(s)", n)
             busy = run_once(sessions, ctx, handlers, name)
         except Exception:
             log.exception("worker loop error; backing off")
