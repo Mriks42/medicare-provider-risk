@@ -42,3 +42,8 @@ output "schedule_rule_name" {
   description = "EventBridge rule that starts the monthly run; empty until an image tag is set."
   value       = local.task_enabled ? aws_cloudwatch_event_rule.monthly[0].name : ""
 }
+
+output "snowflake_agent_key_secret_arn" {
+  description = "ARN of the agent user's private key secret (the app's worker injects it)."
+  value       = aws_secretsmanager_secret.snowflake_agent_key.arn
+}

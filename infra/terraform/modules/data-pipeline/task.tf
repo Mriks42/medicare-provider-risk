@@ -33,6 +33,13 @@ resource "aws_ecs_cluster" "this" {
   }
 }
 
+# Lets the app's worker run on FARGATE_SPOT if that option is turned on (M8). No default strategy:
+# the pipeline task and the API keep using plain FARGATE.
+resource "aws_ecs_cluster_capacity_providers" "this" {
+  cluster_name       = aws_ecs_cluster.this.name
+  capacity_providers = ["FARGATE", "FARGATE_SPOT"]
+}
+
 resource "aws_cloudwatch_log_group" "pipeline" {
   name              = local.log_group
   retention_in_days = var.log_retention_days
@@ -86,7 +93,7 @@ data "aws_iam_policy_document" "task_execution" {
   statement {
     sid       = "SnowflakeKey"
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = [aws_secretsmanager_secret.snowflake_pipeline_key.arn]
+    resources = compact([aws_secretsmanager_secret.snowflake_pipeline_key.arn, var.db_passwords_secret_arn])
   }
 }
 
@@ -132,7 +139,7 @@ resource "aws_ecs_task_definition" "pipeline" {
       image     = "${var.ecr_repository_url}:${var.image_tag}"
       essential = true
       command   = ["monthly_job"]
-      environment = [
+      environment = concat([
         { name = "ENV", value = "aws" },
         { name = "AWS_REGION", value = local.region },
         { name = "AWS_DEFAULT_REGION", value = local.region },
@@ -144,10 +151,19 @@ resource "aws_ecs_task_definition" "pipeline" {
         { name = "SNOWFLAKE_PIPELINE_ROLE", value = "PIPELINE_ROLE" },
         { name = "SNOWFLAKE_PIPELINE_WAREHOUSE", value = "MPR_PIPELINE_WH" },
         { name = "HTTP_USER_AGENT", value = "medicare-provider-risk/0.1" },
-      ]
-      secrets = [
+        ], var.postgres_host == "" ? [] : [
+        # M8: while the app is up, the export is also loaded into RDS as the mpr_loader role
+        { name = "POSTGRES_HOST", value = var.postgres_host },
+        { name = "POSTGRES_PORT", value = "5432" },
+        { name = "POSTGRES_DB", value = "mpr" },
+        { name = "POSTGRES_USER", value = "mpr_loader" },
+        { name = "POSTGRES_SSLMODE", value = "require" },
+      ])
+      secrets = concat([
         { name = "SNOWFLAKE_PIPELINE_PRIVATE_KEY", valueFrom = aws_secretsmanager_secret.snowflake_pipeline_key.arn },
-      ]
+        ], var.postgres_host == "" ? [] : [
+        { name = "POSTGRES_PASSWORD", valueFrom = "${var.db_passwords_secret_arn}:loader::" },
+      ])
       logConfiguration = {
         logDriver = "awslogs"
         options = {

@@ -32,3 +32,19 @@ variable "engine_version" {
   type        = string
   default     = "17"
 }
+
+variable "subnet_ids" {
+  description = "Private subnets for the DB subnet group."
+  type        = list(string)
+}
+
+variable "security_group_id" {
+  description = "Security group of the instance (inbound 5432 from the app and pipeline only)."
+  type        = string
+}
+
+variable "snapshot_identifier" {
+  description = "Restore from this snapshot when the instance is created (app-up). Empty: a new, empty database."
+  type        = string
+  default     = ""
+}

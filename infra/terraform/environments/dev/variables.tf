@@ -92,3 +92,41 @@ variable "pipeline_task_memory" {
   type        = number
   default     = 12288
 }
+
+# ---------------------------------------------------------------------------
+# M8: the app
+# ---------------------------------------------------------------------------
+variable "app_image_tag" {
+  description = "Tag of the api and worker images in ECR (the git commit). Required when app_enabled."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = !var.app_enabled || var.app_image_tag != ""
+    error_message = "app_enabled needs app_image_tag (make app-up sets it)."
+  }
+}
+
+variable "db_snapshot_identifier" {
+  description = "Restore RDS from this snapshot when it is created (make app-up finds the newest). Empty: a new database."
+  type        = string
+  default     = ""
+}
+
+variable "mask_provider_names" {
+  description = "Demo mode in AWS: pseudonyms instead of provider names, NPIs, cities and ZIPs."
+  type        = bool
+  default     = true
+}
+
+variable "llm_model" {
+  description = "Claude model for Ask the data and briefs."
+  type        = string
+  default     = "claude-haiku-5-5"
+}
+
+variable "worker_use_spot" {
+  description = "Run the worker on FARGATE_SPOT (about 70% cheaper)."
+  type        = bool
+  default     = false
+}

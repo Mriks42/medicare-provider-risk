@@ -91,3 +91,15 @@ variable "log_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "postgres_host" {
+  description = "RDS hostname while the app is up (M8): the monthly run also loads the export there. Empty: stop at S3."
+  type        = string
+  default     = ""
+}
+
+variable "db_passwords_secret_arn" {
+  description = "Secret with the database role passwords (the pipeline uses the loader one)."
+  type        = string
+  default     = ""
+}

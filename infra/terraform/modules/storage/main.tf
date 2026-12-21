@@ -103,6 +103,20 @@ resource "aws_s3_bucket_lifecycle_configuration" "lake" {
       days = 180
     }
   }
+
+  # M8: investigators' CSV work lists (written by the worker); rebuilt any time
+  rule {
+    id     = "expire-csv-exports"
+    status = "Enabled"
+
+    filter {
+      prefix = "exports/"
+    }
+
+    expiration {
+      days = 30
+    }
+  }
 }
 
 data "aws_iam_policy_document" "lake" {

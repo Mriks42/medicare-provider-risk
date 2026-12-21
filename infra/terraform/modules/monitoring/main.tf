@@ -100,3 +100,54 @@ resource "aws_sns_topic_policy" "alerts" {
   arn    = aws_sns_topic.alerts.arn
   policy = data.aws_iam_policy_document.alerts.json
 }
+
+# ---------------------------------------------------------------------------
+# Alarms (M8): API 5xx (API Gateway) and worker errors (its logs) -> the alerts topic.
+# ---------------------------------------------------------------------------
+resource "aws_cloudwatch_metric_alarm" "api_5xx" {
+  count = var.app_enabled ? 1 : 0
+
+  alarm_name          = "${var.name_prefix}-api-5xx"
+  alarm_description   = "The API returned 5 or more server errors (5xx) in 5 minutes."
+  namespace           = "AWS/ApiGateway"
+  metric_name         = "5xx"
+  dimensions          = { ApiId = var.api_id, Stage = "$default" }
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 5
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+}
+
+# A job that failed all its attempts ("failed for good"), or the worker loop logging an error.
+resource "aws_cloudwatch_log_metric_filter" "worker_errors" {
+  name           = "${var.name_prefix}-worker-errors"
+  log_group_name = var.worker_log_group_name
+  pattern        = "?\"failed for good\" ?ERROR"
+
+  metric_transformation {
+    name          = "WorkerErrors"
+    namespace     = "MPR/${var.name_prefix}"
+    value         = "1"
+    default_value = "0"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "worker_errors" {
+  alarm_name          = "${var.name_prefix}-worker-errors"
+  alarm_description   = "The worker failed a job for good, or its loop logged an error."
+  namespace           = "MPR/${var.name_prefix}"
+  metric_name         = "WorkerErrors"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+
+  depends_on = [aws_cloudwatch_log_metric_filter.worker_errors]
+}

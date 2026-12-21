@@ -19,3 +19,20 @@ variable "alert_email" {
   type        = string
   default     = ""
 }
+
+variable "app_enabled" {
+  description = "The app is up (API alarm present)."
+  type        = bool
+  default     = false
+}
+
+variable "api_id" {
+  description = "API Gateway API id (empty while the app is down)."
+  type        = string
+  default     = ""
+}
+
+variable "worker_log_group_name" {
+  description = "Worker log group for the error metric filter."
+  type        = string
+}
