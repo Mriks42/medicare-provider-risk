@@ -50,7 +50,9 @@ test("AI features: hidden without an AI worker, working with one", async ({ page
   await expect(page.getByRole("heading", { name: "Ask the data" })).toBeVisible();
   await page.getByLabel("Question").fill("Which 5 states have the most high-tier providers?");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
-  await expect(page.getByText("SQL that ran")).toBeVisible({ timeout: 90_000 });
+  // the new question's job (not an earlier answer from the history) is running, then done
+  await expect(page.getByText(/Waiting for the worker|Writing and running the query/)).toBeVisible();
+  await expect(page.getByText("SQL that ran", { exact: true })).toBeVisible({ timeout: 90_000 });
   await expect(page.getByText("AI-generated").first()).toBeVisible();
   await expect(page.locator("pre code")).toContainText(/AGENT\.PROVIDERS/i);
   await expect(page.locator("tbody tr")).toHaveCount(5);
@@ -62,6 +64,7 @@ test("AI features: hidden without an AI worker, working with one", async ({ page
   await expect(page.locator("tbody tr").first()).toContainText("High");
   await page.locator("tbody tr").first().click();
   await page.getByRole("button", { name: /Generate brief|Regenerate/ }).click();
+  await expect(page.getByText(/Waiting for the worker|Retrieving guidance/)).toBeVisible();
   await expect(page.getByText("AI-generated, verified against data")).toBeVisible({ timeout: 120_000 });
   await expect(page.getByRole("region", { name: "Summary" })).toBeVisible();
   await expect(page.getByText("not a fraud verdict").first()).toBeVisible();

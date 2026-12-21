@@ -102,6 +102,7 @@ def app_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Any]]
     mp.setenv("STORAGE_BACKEND", "local")  # .env says s3: never write test exports to the lake
     mp.setenv("LOCAL_DATA_DIR", str(work / "data"))
     mp.setenv("MASK_PROVIDER_NAMES", "false")
+    mp.setenv("ANTHROPIC_API_KEY", "")  # tests never call the real LLM (FakeLLM instead)
     mp.setenv("JWT_SECRET", "test-secret-" + "x" * 40)
     _clear_caches()
     try:

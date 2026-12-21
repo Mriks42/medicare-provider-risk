@@ -216,7 +216,14 @@ export function HorizontalBars({
       <BarChart data={data} layout="vertical" margin={{ top: 4, right: 40, bottom: 0, left: 8 }} barCategoryGap="24%">
         <CartesianGrid {...GRID} horizontal={false} vertical />
         <XAxis type="number" {...AXIS} tickFormatter={(v) => format(Number(v))} />
-        <YAxis type="category" dataKey="label" {...AXIS} axisLine={false} width={220} interval={0} />
+        <YAxis
+          type="category"
+          dataKey="label"
+          {...AXIS}
+          axisLine={false}
+          width={Math.min(220, Math.max(36, Math.max(...data.map((d) => d.label.length)) * 6.5 + 12))}
+          interval={0}
+        />
         {thresholds.map((t) => (
           <ReferenceLine
             key={t.value}

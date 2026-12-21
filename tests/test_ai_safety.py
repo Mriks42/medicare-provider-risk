@@ -99,7 +99,7 @@ def test_the_row_limit_is_enforced() -> None:
     assert ok("select npi from agent.providers limit 10").endswith("LIMIT 10")
     assert ok("select npi from agent.providers limit 100000").endswith("LIMIT 500")
     wrapped = ok("select state from agent.providers union select state from agent.exclusions")
-    assert wrapped.startswith("SELECT * FROM (") and wrapped.endswith("LIMIT 500")
+    assert " ".join(wrapped.split()).startswith("SELECT * FROM (") and wrapped.endswith("LIMIT 500")
     assert ok("select npi from agent.providers", limit=7).endswith("LIMIT 7")
 
 

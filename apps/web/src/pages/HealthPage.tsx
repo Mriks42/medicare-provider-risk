@@ -315,8 +315,8 @@ function AiUsageCard({ ai }: { ai: AiUsage }) {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <StatTile label="Questions" value={fmt.int(count("ask"))} hint={`${fmt.int(ai.ask?.queries ?? 0)} SQL queries run`} />
           <StatTile label="Briefs" value={fmt.int(count("brief"))} hint={`${fmt.int(dropped)} sentences dropped by checkers`} />
-          <StatTile label="LLM cost" value={`$${ai.cost_usd.toFixed(2)}`} hint={ai.llm[0]?.model ?? "no calls"} />
-          <StatTile label="Snowflake credits" value={(ai.ask?.credits_est ?? 0).toFixed(3)} hint="estimated, agent warehouse" />
+          <StatTile label="LLM cost" value={`$${ai.cost_usd.toFixed(ai.cost_usd < 1 ? 4 : 2)}`} hint={ai.llm[0]?.model ?? "no calls"} />
+          <StatTile label="Snowflake credits" value={(ai.ask?.credits_est ?? 0).toFixed(4)} hint="estimated from query time, agent warehouse" />
         </div>
         {ai.removals.length > 0 && (
           <Table>

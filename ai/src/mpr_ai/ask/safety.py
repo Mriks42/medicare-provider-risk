@@ -143,7 +143,7 @@ def check_sql(sql: str, allowed: Collection[str], *, row_limit: int) -> CheckedS
             raise UnsafeSQL(f"function {fname} is not allowed")
 
     limited = _limit(root, row_limit)
-    return CheckedSQL(limited.sql(dialect="snowflake"), views, row_limit)
+    return CheckedSQL(limited.sql(dialect="snowflake", pretty=True), views, row_limit)
 
 
 def _limit(root: exp.Query, row_limit: int) -> exp.Query:

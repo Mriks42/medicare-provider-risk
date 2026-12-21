@@ -65,7 +65,7 @@ export function AskPage() {
       )}
 
       <Card>
-        <CardContent className="pt-6">
+        <CardContent>
           <form onSubmit={submit} className="space-y-3">
             <label htmlFor="question" className="sr-only">
               Question
@@ -209,7 +209,7 @@ function AskAnswer({ job }: { job: Job<AskResult> }) {
 
       {r.chart && r.rows.length > 1 && (
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <ResultChart result={r} />
           </CardContent>
         </Card>
@@ -249,7 +249,7 @@ function SqlCard({ result: r, job }: { result: AskResult; job: Job<AskResult> })
       </CardHeader>
       <CardContent className="space-y-2">
         <div className="relative">
-          <pre className="overflow-x-auto rounded-md bg-zinc-950 p-3 pr-12 text-xs leading-relaxed text-zinc-100">
+          <pre className="overflow-x-auto rounded-md bg-zinc-950 p-3 pr-12 text-xs leading-relaxed whitespace-pre-wrap text-zinc-100">
             <code>{r.sql}</code>
           </pre>
           <Button
@@ -302,12 +302,13 @@ function show(column: string, v: Cell) {
 }
 
 function ResultTable({ columns, rows }: { columns: string[]; rows: Cell[][] }) {
+  const numeric = columns.map((_, j) => rows.some((r) => typeof r[j] === "number") && rows.every((r) => r[j] == null || typeof r[j] === "number"));
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          {columns.map((c) => (
-            <TableHead key={c} className="text-xs whitespace-nowrap">
+          {columns.map((c, j) => (
+            <TableHead key={c} className={`text-xs whitespace-nowrap ${numeric[j] ? "text-right" : ""}`}>
               {label(c)}
             </TableHead>
           ))}

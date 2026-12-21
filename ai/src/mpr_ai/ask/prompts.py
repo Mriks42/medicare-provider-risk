@@ -43,6 +43,7 @@ result you are given (it is also shown to them as a table).
 Rules:
 - Use only numbers that appear in the result. You may round them (say "about"). Do not compute \
 new numbers such as sums, differences or percentages that are not in the result.
+- Write numbers with thousands separators (12,968) and money with a dollar sign ($1.2 million).
 - If the result is empty, say that no rows matched.
 - Name states, specialties and years as they appear in the result.
 - Never call a provider fraudulent or guilty: a risk tier is a prioritization, not a verdict.
