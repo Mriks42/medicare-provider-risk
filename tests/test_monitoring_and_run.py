@@ -17,7 +17,7 @@ from mpr_pipeline.monitoring import (
     leie_status,
     live_check_insert_sql,
 )
-from mpr_pipeline.run import warehouse_seconds
+from mpr_pipeline.run import allocate_hours, warehouse_seconds
 
 
 def test_expected_supplement_month_allows_ten_days_after_the_month() -> None:
@@ -108,3 +108,19 @@ def test_materialize_private_key_writes_a_private_file_and_drops_the_variable(
         assert materialize_private_key() is None  # nothing left to do the second time
     finally:
         get_settings.cache_clear()
+
+
+def test_metered_hours_are_split_across_the_runs_in_them() -> None:
+    h = datetime(2026, 12, 15, 21, tzinfo=UTC)
+    m = timedelta(minutes=1)
+    runs = [
+        ("long", h + 0 * m, h + 30 * m),  # 30 min in hour 21
+        ("short", h + 40 * m, h + 50 * m),  # 10 min in hour 21
+        ("spans", h + 50 * m, h + 70 * m),  # 10 min in hour 21, 10 min in hour 22
+    ]
+    out = allocate_hours(runs, {h: 1.0, h + 60 * m: 0.5, h - 60 * m: 9.0})
+    assert out["long"] == pytest.approx(0.6)
+    assert out["short"] == pytest.approx(0.2)
+    assert out["spans"] == pytest.approx(0.2 + 0.5)
+    # the hour with no run (9.0) is not assigned; the rest adds up
+    assert sum(out.values()) == pytest.approx(1.5)

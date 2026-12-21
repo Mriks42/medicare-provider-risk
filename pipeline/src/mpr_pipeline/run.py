@@ -5,7 +5,8 @@
 
 Around the Dagster job it:
   1. back-fills metered Snowflake credits of earlier runs (Snowflake's hourly metering view lags
-     by up to 3 hours, so a run can't meter itself);
+     by up to 3 hours, so a run can't meter itself). Each metered hour is split across the runs
+     active in it, by their seconds in that hour;
   2. inserts a 'running' row into MPR.OPS.PIPELINE_RUNS;
   3. runs the job in this process (logs go to stdout, i.e. CloudWatch in AWS);
   4. records status, duration, failed steps and estimated credits (from this run's own query
@@ -79,6 +80,19 @@ def _connect(settings: Settings) -> Any:
 
 def ensure_runs_table(cur: Any) -> None:
     cur.execute(create_table_sql(RUNS_TABLE, RUNS_COLUMNS))
+    cur.execute(f"alter table {RUNS_TABLE} add column if not exists NOTE VARCHAR")  # M7
+
+
+def annotate(cur: Any, run_key: str, note: str) -> str:
+    """Attach an explanation to a run (a full run key or a unique prefix of one)."""
+    cur.execute(f"select run_key from {RUNS_TABLE} where startswith(run_key, %s)", (run_key,))
+    keys = [r[0] for r in cur.fetchall()]
+    if len(keys) != 1:
+        raise SystemExit(f"{len(keys)} runs match {run_key!r}; give a longer key")
+    cur.execute(
+        f"update {RUNS_TABLE} set note = %s where run_key = %s", (note.strip() or None, keys[0])
+    )
+    return str(keys[0])
 
 
 def estimate_credits(cur: Any, settings: Settings, start: datetime, end: datetime) -> float | None:
@@ -113,30 +127,68 @@ def mark_lost_runs(cur: Any) -> None:
     )
 
 
-def backfill_metered(cur: Any, settings: Settings) -> int:
-    """Credits from WAREHOUSE_METERING_HISTORY for finished runs old enough to be metered.
+def allocate_hours(
+    runs: Sequence[tuple[str, datetime, datetime]], hours: dict[datetime, float]
+) -> dict[str, float]:
+    """Split each metered hour's credits across the runs active in it, by seconds of overlap.
 
-    Metering is hourly, so a run gets every credit of the hours it overlapped, including any
-    other use of the pipeline warehouse in those hours.
+    Several short runs in one hour share that hour's credits instead of each being given all of
+    it. Credits of an hour in which no recorded run was active are not assigned to any run.
+    """
+    out = {key: 0.0 for key, _, _ in runs}
+    for hour, credits in hours.items():
+        end = hour + timedelta(hours=1)
+        overlap = {
+            key: max(0.0, (min(finished, end) - max(started, hour)).total_seconds())
+            for key, started, finished in runs
+        }
+        total = sum(overlap.values())
+        if total <= 0:
+            continue
+        for key, seconds in overlap.items():
+            out[key] += credits * seconds / total
+    return out
+
+
+def backfill_metered(cur: Any, settings: Settings, *, recompute: bool = False) -> int:
+    """Metered credits (WAREHOUSE_METERING_HISTORY) for finished runs old enough to be metered.
+
+    Metering is hourly and includes any other use of the pipeline warehouse in those hours; each
+    hour is split across the runs active in it (allocate_hours). A run killed without an end
+    time can't be placed, so its usage falls to the runs it overlapped. recompute=True refills
+    every metered run (after a change to the rule).
     """
     cutoff = datetime.now(UTC) - METERING_LAG
     cur.execute(
         f"select run_key, started_at, finished_at from {RUNS_TABLE} "
-        "where credits_metered is null and finished_at is not null and finished_at < %s::timestamp_tz",
+        "where finished_at is not null and finished_at < %s::timestamp_tz"
+        + ("" if recompute else " and credits_metered is null"),
         (cutoff.isoformat(),),
     )
     pending = cur.fetchall()
-    for run_key, started, finished in pending:
-        cur.execute(
-            "select coalesce(sum(credits_used), 0) from SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY "
-            "where warehouse_name = %s and start_time >= date_trunc('hour', %s::timestamp_tz) "
-            "and start_time < %s::timestamp_tz",
-            (settings.snowflake_pipeline_warehouse, started.isoformat(), finished.isoformat()),
-        )
-        metered = float(cur.fetchone()[0])
+    if not pending:
+        return 0
+    lo = min(r[1] for r in pending)
+    hi = max(r[2] for r in pending)
+    # every finished run sharing those hours takes its part, metered already or not
+    cur.execute(
+        f"select run_key, started_at, finished_at from {RUNS_TABLE} where finished_at is not null "
+        "and finished_at >= date_trunc('hour', %s::timestamp_tz) and started_at < %s::timestamp_tz",
+        (lo.isoformat(), hi.isoformat()),
+    )
+    runs = [(r[0], r[1], r[2]) for r in cur.fetchall()]
+    cur.execute(
+        "select start_time, sum(credits_used) from SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY "
+        "where warehouse_name = %s and start_time >= date_trunc('hour', %s::timestamp_tz) "
+        "and start_time < %s::timestamp_tz group by start_time",
+        (settings.snowflake_pipeline_warehouse, lo.isoformat(), hi.isoformat()),
+    )
+    hours = {r[0]: float(r[1]) for r in cur.fetchall()}
+    shares = allocate_hours(runs, hours)
+    for run_key, _, _ in pending:
         cur.execute(
             f"update {RUNS_TABLE} set credits_metered = %s where run_key = %s",
-            (round(metered, 4), run_key),
+            (round(shares.get(run_key, 0.0), 4), run_key),
         )
     return len(pending)
 
@@ -164,8 +216,9 @@ def _failure_details(result: Any) -> tuple[list[str], str | None]:
     return steps, error
 
 
-def refresh_run_in_export(settings: Settings, run_key: str) -> None:
-    """Re-export pipeline_runs into this run's serving export, and reload it into Postgres."""
+def refresh_run_in_export(settings: Settings, run_key: str | None) -> None:
+    """Re-export pipeline_runs into this run's serving export (run_key None: the latest export,
+    after an annotation or a credits refill), and reload it into Postgres."""
     from mpr_common.storage import build_storage
     from mpr_pipeline.postgres_load import load_export
     from mpr_pipeline.resources import snowflake_export_resource
@@ -182,7 +235,7 @@ def refresh_run_in_export(settings: Settings, run_key: str) -> None:
         manifest = read_manifest(store)
     except Exception:
         return
-    if manifest.run_key != run_key or "pipeline_runs" not in manifest.tables:
+    if (run_key and manifest.run_key != run_key) or "pipeline_runs" not in manifest.tables:
         return
     key = f"{SERVING_PREFIX}/{manifest.export_id}/pipeline_runs.parquet"
     with snowflake_export_resource(settings).get_connection() as conn:
@@ -201,6 +254,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run and record one Dagster job.")
     parser.add_argument("job", nargs="?", default="monthly_job")
     parser.add_argument("--config", default="", help="Dagster run config as JSON")
+    parser.add_argument(
+        "--recompute-metered",
+        action="store_true",
+        help="only refill metered credits of all earlier runs (no job runs)",
+    )
+    parser.add_argument(
+        "--annotate",
+        nargs=2,
+        metavar=("RUN_KEY", "NOTE"),
+        help="only attach an explanation to a run (shown on the data health page)",
+    )
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.INFO,
@@ -209,6 +273,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     materialize_private_key()
     settings = get_settings()
+    if args.recompute_metered or args.annotate:
+        with _connect(settings) as conn:
+            cur = conn.cursor()
+            ensure_runs_table(cur)
+            if args.recompute_metered:
+                n = backfill_metered(cur, settings, recompute=True)
+                log.info(f"metered credits recomputed for {n} run(s)")
+            if args.annotate:
+                key = annotate(cur, *args.annotate)
+                log.info(f"note attached to run {key}")
+        refresh_run_in_export(settings, None)  # so the data health page shows it
+        return 0
     if settings.aws_profile:  # boto3 reads it when its first session is created
         os.environ.setdefault("AWS_PROFILE", settings.aws_profile)
     from mpr_pipeline.definitions import defs

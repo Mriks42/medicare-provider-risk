@@ -1,3 +1,3 @@
-"RUN_KEY","JOB","ENV","STATUS","STARTED_AT","FINISHED_AT","SECONDS","IMAGE_TAG","GIT_SHA","CREDITS_ESTIMATED","CREDITS_METERED","FAILED_STEPS","ERROR"
-"dagster-run-old","monthly_job","aws","success","2026-11-12 09:00:00+00:00","2026-11-12 09:00:00+00:00","2400","abc123","abc123","0.4","","",""
-"dagster-run-new","monthly_job","aws","success","2026-12-15 09:00:00+00:00","2026-12-15 09:00:00+00:00","2400","abc123","abc123","0.4","","",""
+"RUN_KEY","JOB","ENV","STATUS","STARTED_AT","FINISHED_AT","SECONDS","IMAGE_TAG","GIT_SHA","CREDITS_ESTIMATED","CREDITS_METERED","FAILED_STEPS","ERROR","NOTE"
+"dagster-run-old","monthly_job","aws","success","2026-11-12 09:00:00+00:00","2026-11-12 09:00:00+00:00","2400","abc123","abc123","0.4","","","",""
+"dagster-run-new","monthly_job","aws","success","2026-12-15 09:00:00+00:00","2026-12-15 09:00:00+00:00","2400","abc123","abc123","0.4","","","",""

@@ -591,6 +591,7 @@ Before the key arrived, every LLM path was tested with a scripted fake LLM (end 
 6. The pipeline Dockerfile listed only the M5 workspace members; its next build would have failed. All three images now list every member.
 7. With the key in `.env`, one test picked it up: the test fixture now blanks `ANTHROPIC_API_KEY`, so tests never reach the real API.
 8. The AI Playwright test matched "SQL that ran" in the page description too, so it didn't really wait for the new answer. It now waits for the running state, then the exact heading.
+9. **Pipeline runs on the data health page (owner's question, 2026-12-20).** Metered credits gave every run the whole total of each hour it touched, so short runs in a busy hour were overstated (an 11-second run showed 0.30 credits; the Dec 15 column summed to about 4.3 against about 1.2 used). Each hour is now split across the runs active in it by their time in it; `python -m mpr_pipeline.run --recompute-metered` refilled all rows. Failed and lost runs now carry an operator note (new `NOTE` column, `python -m mpr_pipeline.run --annotate RUN_KEY "note"`), shown under the run on the page; the owner chose to keep the four Dec 15 test failures as history with notes (causes checked in the Dagster logs and `OPS.DBT_RESULTS`). Both commands refresh the latest export's `pipeline_runs` and Postgres in seconds.
 
 **Open for the owner:**
 1. ~~Add `ANTHROPIC_API_KEY`~~: added 2026-12-20; LLM evaluation and screenshots done.

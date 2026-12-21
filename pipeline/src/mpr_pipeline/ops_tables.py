@@ -149,6 +149,9 @@ RUNS_COLUMNS: dict[str, str] = {
     "credits_metered": "FLOAT",
     "failed_steps": "VARCHAR",
     "error": "VARCHAR",
+    # An operator's explanation of a failed or lost run (what went wrong, how it was fixed),
+    # added with `python -m mpr_pipeline.run --annotate RUN_KEY "note"`. The raw error stays.
+    "note": "VARCHAR",
 }
 
 

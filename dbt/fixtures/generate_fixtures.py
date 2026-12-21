@@ -641,6 +641,7 @@ def write_scoring_fixtures(excl_no_npi: str, excl_with_npi: str) -> None:
             "CREDITS_METERED": "",
             "FAILED_STEPS": "",
             "ERROR": "",
+            "NOTE": "",
         }
 
     write(

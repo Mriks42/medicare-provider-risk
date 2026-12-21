@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Fragment } from "react";
 import { AlertTriangle, CheckCircle2, CircleHelp, Loader2, XCircle } from "lucide-react";
 import { HorizontalBars } from "@/components/charts";
 import { ErrorNote, PageHeader, StatTile } from "@/components/PageHeader";
@@ -29,6 +30,8 @@ interface Run {
   credits_metered: number | null;
   failed_steps: string | null;
   image_tag: string | null;
+  error: string | null;
+  note: string | null;
 }
 interface LiveCheckRow {
   check_kind: "prospective" | "retrospective";
@@ -203,7 +206,10 @@ export function HealthPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Pipeline runs</CardTitle>
-            <CardDescription>Credits: estimated at the end of a run; metered by Snowflake about 3 hours later.</CardDescription>
+            <CardDescription>
+              Credits: estimated at the end of a run; metered by Snowflake about 3 hours later (each hour split across
+              the runs in it). Failed and lost runs show what went wrong.
+            </CardDescription>
           </CardHeader>
           <CardContent className="overflow-x-auto">
             <Table>
@@ -217,20 +223,32 @@ export function HealthPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {h.runs.slice(0, 10).map((r) => (
-                  <TableRow key={r.run_key}>
-                    <TableCell className="tabular whitespace-nowrap text-xs">{fmt.dateTime(r.started_at)}</TableCell>
-                    <TableCell className="text-xs">{r.job.replace("_job", "")}</TableCell>
-                    <TableCell className="text-xs">{r.env}</TableCell>
-                    <TableCell>
-                      <Status value={r.status} />
-                    </TableCell>
-                    <TableCell className="tabular text-xs">{fmt.duration(r.seconds)}</TableCell>
-                    <TableCell className="tabular text-xs">
-                      {r.credits_metered != null ? `${r.credits_metered.toFixed(2)} metered` : r.credits_estimated != null ? `~${r.credits_estimated.toFixed(2)}` : "-"}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {h.runs.slice(0, 10).map((r) => {
+                  const why = r.note ?? (r.status === "success" || r.status === "running" ? null : r.error?.split("\n")[0]);
+                  return (
+                    <Fragment key={r.run_key}>
+                      <TableRow className={why ? "border-b-0" : undefined}>
+                        <TableCell className="tabular whitespace-nowrap text-xs">{fmt.dateTime(r.started_at)}</TableCell>
+                        <TableCell className="text-xs">{r.job.replace("_job", "")}</TableCell>
+                        <TableCell className="text-xs">{r.env}</TableCell>
+                        <TableCell>
+                          <Status value={r.status} />
+                        </TableCell>
+                        <TableCell className="tabular text-xs">{fmt.duration(r.seconds)}</TableCell>
+                        <TableCell className="tabular text-xs">
+                          {r.credits_metered != null ? `${credits(r.credits_metered)} metered` : r.credits_estimated != null ? `~${credits(r.credits_estimated)}` : "-"}
+                        </TableCell>
+                      </TableRow>
+                      {why && (
+                        <TableRow>
+                          <TableCell colSpan={6} className="pt-0 pb-2 text-xs whitespace-normal text-muted-foreground">
+                            {why}
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </Fragment>
+                  );
+                })}
               </TableBody>
             </Table>
           </CardContent>
@@ -291,6 +309,11 @@ export function HealthPage() {
       {h.ai && <AiUsageCard ai={h.ai} />}
     </div>
   );
+}
+
+/** Credits to 2 decimals; a small non-zero amount reads "<0.01", not "0.00". */
+function credits(v: number) {
+  return v > 0 && v < 0.005 ? "<0.01" : v.toFixed(2);
 }
 
 function AiUsageCard({ ai }: { ai: AiUsage }) {
