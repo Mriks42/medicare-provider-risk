@@ -67,7 +67,7 @@ export function ProviderPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-xl font-semibold tracking-tight">
+            <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
               {r?.display_name ?? p.npi_label}
               {r?.credentials ? `, ${r.credentials}` : ""}
             </h1>

@@ -1,12 +1,12 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* Light-only in M6. Neutral zinc surfaces, near-black primary (Linear/Stripe-like).
+/* Light-only. Neutral zinc surfaces, near-black primary (Linear/Stripe-like), Inter (bundled).
    Chart colors come from the dataviz reference palette (validated slots 1-3, sequential blue,
    reserved status colors that always ship with a text label). */
 :root {
   --radius: 0.5rem;
-  --background: #fafafa;
+  --background: #f7f7f8;
   --foreground: #18181b;
   --card: #ffffff;
   --card-foreground: #18181b;
@@ -24,7 +24,7 @@
   --border: #e4e4e7;
   --input: #e4e4e7;
   --ring: #257de0;
-  --sidebar: #f4f4f5;
+  --sidebar: #ffffff;
 
   /* charts (dataviz reference palette, light) */
   --chart-surface: #ffffff;
@@ -46,7 +46,7 @@
 }
 
 @theme inline {
-  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

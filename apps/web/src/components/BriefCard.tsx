@@ -3,7 +3,7 @@ import { ExternalLink, FileText, Loader2, RefreshCw, ShieldCheck, Sparkles, XCir
 import { useEffect, useState } from "react";
 import { ErrorNote } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, ApiError, type BriefResult, type Job } from "@/lib/api";
 import { fmt } from "@/lib/format";
@@ -39,26 +39,26 @@ export function BriefCard({ npi }: { npi: string }) {
   const busy = create.isPending || isActive(current ?? undefined);
   return (
     <Card>
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-        <div>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <FileText className="size-4" aria-hidden /> Investigator brief
-          </CardTitle>
-          <CardDescription>
-            Written by an AI model from this provider's computed facts and OIG guidance only. A checker removes any
-            sentence whose numbers or quotes it cannot verify.
-          </CardDescription>
-        </div>
-        <Button onClick={() => create.mutate()} disabled={busy} variant={current?.result ? "outline" : "default"}>
-          {busy ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-          ) : current?.result ? (
-            <RefreshCw className="size-4" aria-hidden />
-          ) : (
-            <Sparkles className="size-4" aria-hidden />
-          )}
-          {current?.result ? "Regenerate" : "Generate brief"}
-        </Button>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <FileText className="size-4" aria-hidden /> Investigator brief
+        </CardTitle>
+        <CardDescription>
+          Written by an AI model from this provider's computed facts and OIG guidance only. A checker removes any
+          sentence whose numbers or quotes it cannot verify.
+        </CardDescription>
+        <CardAction>
+          <Button onClick={() => create.mutate()} disabled={busy} variant={current?.result ? "outline" : "default"}>
+            {busy ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+            ) : current?.result ? (
+              <RefreshCw className="size-4" aria-hidden />
+            ) : (
+              <Sparkles className="size-4" aria-hidden />
+            )}
+            {current?.result ? "Regenerate" : "Generate brief"}
+          </Button>
+        </CardAction>
       </CardHeader>
       <CardContent>
         {create.error && <ErrorNote error={create.error} />}

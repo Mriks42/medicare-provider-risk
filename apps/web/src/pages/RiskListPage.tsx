@@ -10,7 +10,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, S
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Disclaimer } from "@/components/Disclaimer";
-import { ErrorNote, PageHeader } from "@/components/PageHeader";
+import { ErrorNote, PageHeader, StatTile } from "@/components/PageHeader";
 import { TierBadge } from "@/components/TierBadge";
 import { JobsPanel } from "@/components/JobsPanel";
 import { Button } from "@/components/ui/button";
@@ -145,7 +145,7 @@ export function RiskListPage() {
         id: "percentile",
         header: "Rank in year",
         cell: ({ row }) => (
-          <div className="tabular text-sm">
+          <div className="tabular">
             {fmt.top(row.original.rank, row.original.n_scored)}
             {row.original.prior_year_percentile != null && (
               <div className="text-xs text-muted-foreground">
@@ -160,7 +160,7 @@ export function RiskListPage() {
         header: "Top reason",
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="line-clamp-2 block max-w-sm min-w-56 whitespace-normal text-sm text-zinc-700">{row.original.top_reason ?? "-"}</span>
+          <span className="line-clamp-2 block max-w-sm min-w-56 whitespace-normal text-zinc-700">{row.original.top_reason ?? "-"}</span>
         ),
       },
       {
@@ -214,6 +214,15 @@ export function RiskListPage() {
         }
       />
       <Disclaimer />
+
+      {meta.data && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <StatTile label="Providers scored" value={fmt.int(meta.data.n_scored)} hint={`billing year ${meta.data.data_year}`} />
+          <StatTile label="High tier" value={fmt.int(meta.data.tier_high)} hint="top 1% by rank" />
+          <StatTile label="Elevated tier" value={fmt.int(meta.data.tier_elevated)} hint="the next 4%" />
+          <StatTile label="Model" value={`Version ${meta.data.model_version}`} hint={`scored ${fmt.date(meta.data.scored_at)}`} />
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-72">
@@ -282,9 +291,9 @@ export function RiskListPage() {
       {list.error ? (
         <ErrorNote error={list.error} />
       ) : (
-        <div className="overflow-hidden rounded-lg border bg-card">
-          <Table>
-            <TableHeader>
+        <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+          <Table className="text-[13px]">
+            <TableHeader className="bg-zinc-50/80">
               {table.getHeaderGroups().map((hg) => (
                 <TableRow key={hg.id} className="hover:bg-transparent">
                   {hg.headers.map((h) => {
