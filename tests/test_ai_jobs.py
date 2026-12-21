@@ -151,8 +151,27 @@ def test_ask_masks_identities_in_demo_mode(
         monkeypatch.delenv("MASK_PROVIDER_NAMES")
         settings_mod.get_settings.cache_clear()
     npi, name, city = out.rows[0]
-    assert npi.startswith("hidden-") and name.startswith("Provider ") and city is None
+    assert npi.startswith("hidden-") and name.startswith("Provider ") and city == "hidden"
     assert "PAT EXAMPLE" not in llm.calls[-1]["user"]  # the LLM never saw the real name
+    assert "privacy demo" in llm.calls[-1]["user"]  # and knows hidden fields aren't missing
+
+
+def test_answer_numbers_may_come_from_text_cells() -> None:
+    from mpr_ai.ask.agent import AskOutcome
+
+    agent = AskAgent(FakeLLM(ask_script()), backend=None, schema=None)  # type: ignore[arg-type]
+    out = AskOutcome(
+        question="Riskiest labs?", columns=["provider_name", "risk_rank", "top_reason"]
+    )
+    out.rows = [["Provider A", 27, "Medicare payment was down 90% from the year before."],
+                ["Provider B", 130, "75% of beneficiaries were also on Medicaid."]]  # fmt: skip
+    answer = (
+        "Provider A (rank 27) saw payment fall 90%, and 75% of Provider B's patients were on "
+        "Medicaid. Provider B's payment fell 60%."
+    )
+    kept = agent._checked_answer(out, answer, out.question)
+    assert kept.startswith("Provider A (rank 27) saw payment fall 90%")
+    assert [r.detail for r in out.removed] == ["60%"]  # a number in no cell is still removed
 
 
 # --- briefs ------------------------------------------------------------------------------

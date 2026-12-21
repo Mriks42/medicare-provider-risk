@@ -54,6 +54,7 @@ def mask_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 # "Ask the data" returns arbitrary columns: mask by column name.
+HIDDEN = "hidden"
 TABLE_NAME_COLUMNS = {"provider_name", "display_name", "business_name"}
 TABLE_CLEARED_COLUMNS = {
     "last_name", "first_name", "middle_name", "last_or_org_name", "credentials",
@@ -79,7 +80,7 @@ def mask_table(columns: list[str], rows: list[list[Any]]) -> list[list[Any]]:
             if name in TABLE_NAME_COLUMNS:
                 row[i] = f"Provider {code}"
             elif name in TABLE_CLEARED_COLUMNS:
-                row[i] = None
+                row[i] = HIDDEN  # not None: "blank" would read as missing data
             elif name == "npi":
                 row[i] = f"hidden-{code}"
         out.append(row)

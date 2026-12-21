@@ -122,4 +122,8 @@ def test_chart_choice_follows_the_result_shape() -> None:
         "y": ["n"],
     }
     assert chart_spec(["n"], [[5]]) is None
+    # ranks are not plotted (rank 1 = riskiest); another number is
+    assert chart_spec(["provider_name", "risk_rank"], [["A", 27], ["B", 35]]) is None
+    assert chart_spec(["state", "best_rank", "n"], [["TX", 1, 5], ["CA", 2, 4]]) == {
+        "type": "bar", "x": "state", "y": ["n"]}  # fmt: skip
     assert chart_spec(["state", "n"], [["TX", 5]]) is None  # one row: the table is enough

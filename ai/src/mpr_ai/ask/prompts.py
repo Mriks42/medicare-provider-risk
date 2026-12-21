@@ -70,7 +70,14 @@ def refine_user(question: str, views_text: str, context: str, sql: str, problem:
 
 
 def answer_user(
-    question: str, sql: str, columns: list[str], rows: list[list[Any]], total: int, truncated: bool
+    question: str,
+    sql: str,
+    columns: list[str],
+    rows: list[list[Any]],
+    total: int,
+    truncated: bool,
+    *,
+    masked: bool = False,
 ) -> str:
     shown = {"columns": columns, "rows": rows}
     more = (
@@ -80,6 +87,12 @@ def answer_user(
     )
     if truncated:
         more += " It was cut at the row limit."
+    if masked:
+        more += (
+            " This is a privacy demo: names show as pseudonyms like 'Provider K7Q2M', and "
+            "NPIs, cities and ZIP codes as 'hidden'. They are not missing; refer to providers by "
+            "their pseudonym and don't comment on the hidden fields."
+        )
     return (
         f"Question: {question}\n\nSQL that ran:\n{sql}\n\n{more}\n"
         f"Result (JSON):\n{json.dumps(shown, default=str)}"

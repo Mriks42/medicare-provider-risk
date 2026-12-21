@@ -27,7 +27,7 @@ from mpr_ai.ask.safety import UnsafeSQL, check_sql
 from mpr_ai.ask.schema import SchemaIndex, allowed_views
 from mpr_ai.guard import verdict_language
 from mpr_ai.llm import LLM, LLMCall, LLMError
-from mpr_ai.numbers import Value, find_numbers, split_sentences, unsupported
+from mpr_ai.numbers import Value, find_numbers, split_sentences, unsupported, values_in_text
 
 LABEL = "AI-generated answer; every number was checked against the query result."
 K_VIEWS = 4
@@ -216,8 +216,11 @@ class AskAgent:
             return out
 
         out.sql = attempt.sql
+        masked = False
         if self.mask:
+            before = out.rows
             out.rows = self.mask(out.columns, out.rows)
+            masked = out.rows != before
         if attempt.status == "empty":
             out.status = "no_rows"
             out.answer = "No rows matched the question."
@@ -236,6 +239,7 @@ class AskAgent:
                 out.rows[: self.answer_rows],
                 len(out.rows),
                 out.truncated,
+                masked=masked,
             ),
             schema=prompts.ANSWER_SCHEMA,
             max_tokens=1500,
@@ -249,6 +253,8 @@ class AskAgent:
         allowed += [Value(float(v), "money") for r in out.rows for v in r if _is_number(v)]
         allowed += [Value(float(v), "percent") for r in out.rows for v in r if _is_number(v)]
         allowed += [Value(float(v), "year") for r in out.rows for v in r if _is_year(v)]
+        # numbers written inside text cells count too ("Medicare payment was down 90% ...")
+        allowed += [n for r in out.rows for v in r if isinstance(v, str) for n in values_in_text(v)]
         allowed += [Value(float(len(out.rows)), "count")]
         allowed += [
             Value(n.value, n.kind if n.kind != "ordinal" else "count")
