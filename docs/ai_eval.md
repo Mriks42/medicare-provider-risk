@@ -241,5 +241,11 @@ Planted errors in the LLM's own kept sentences:
   which stops a real quote being attached to an unrelated claim, but not a weak paraphrase.
 - Guidance labels are at document level; several OIG documents often cover the same scheme,
   and all of them count.
+- About 1% of the passages (27 of 2,601 from PDFs) are scrambled: on some pages of three
+  multi-column Federal Register reprints (the 1998-1999 hospice, clinical laboratory and
+  medical equipment guides) the text reader weaves neighbouring columns together. Such
+  passages are harder to retrieve, and the checker rejects quotes from them. A column-aware
+  reader (pdfminer) was tested on 2026-12-20: it fixed those pages but broke others (a
+  two-column Q&A), so it was not adopted.
 - Snowflake credits per question are estimates from query time on an X-Small warehouse. The
   warehouse bills at least 60 seconds per resume, so isolated questions cost more than this.
