@@ -12,15 +12,95 @@ each part shows when it last ran. The test sets are in `ai/src/mpr_ai/eval/data/
 
 | Measure | Result | Notes |
 |---|---|---|
-| Ask the data: exact match | not run (needs the API key) |  |
+| Ask the data: exact match | **49 of 50** (98%) | p50 2.8 s, $0.0005/question |
 | Schema retrieval: needed views in top 5 / top 4 / top 1 | **100% / 100% / 60%** | 50 questions, 9 views |
 | Guidance retrieval: recall@5 / recall@1 / MRR | **100% / 73% / 0.83** | 30 cases, pgvector, 5.6 ms median |
-| Brief checker: planted errors caught (template briefs) | **2403 of 2410** (100%) | false removals: 0 of 536 correct sentences |
-| Briefs (LLM) | not run (needs the API key) |  |
+| Brief checker: planted errors caught (template briefs) | **2403 of 2410** (99.7%) | false removals: 0 of 536 correct sentences |
+| Briefs (LLM): sentences kept | **356 of 364** (97.8%) | 30 providers, p50 11.4 s, $0.0017/brief |
+| Briefs (LLM): planted errors caught | **1704 of 1704** (100%) | planted in the LLM's own kept sentences |
 
 ## Ask the data
 
-Not run yet: this part needs `ANTHROPIC_API_KEY` in `.env`. Run it with `make ai-eval PART=ask`.
+Last run 2026-12-21T01:48:56+00:00, model `claude-haiku-5-5` (effort medium), 50 questions.
+
+Each question has a reference query written by hand against the underlying tables
+(SERVING, FEATURES, CLEAN), never the AGENT views the agent uses, run as the pipeline role.
+A question counts as an exact match when the agent's result has the same rows and every
+reference column has a matching column (numbers within 0.1% or 0.006; row order only when
+the question asks for it). The LLM's prose answer is not graded here; its numbers are
+checked against the result by the answer checker in the app.
+
+| Measure | Value |
+|---|---|
+| Exact match | 49 of 50 (98%) |
+| Fixed on the one retry (rejected, error or empty first) | 0 |
+| Latency per question, p50 / p90 (end to end) | 2.8 s / 3.8 s |
+| LLM cost, total / per question | $0.0256 / $0.00051 |
+| Tokens in / out | 205,515 / 16,108 |
+| Snowflake credits (estimated from query time) | 0.0049 |
+
+<details><summary>Per question</summary>
+
+| # | Question | Match | Why | Attempts | Seconds |
+|---|---|---|---|---|---|
+| q01 | How many providers were scored in the latest year? | yes | match | ok | 2.83 |
+| q02 | How many providers are in the high risk tier? | yes | match | ok | 2.41 |
+| q03 | How many high-tier providers are in Texas? | yes | match | ok | 2.29 |
+| q04 | Which 5 states have the most high-tier providers? Give the state and the number. | yes | match | ok | 2.32 |
+| q05 | What percentage of Florida providers are in the high or elevated risk tier? | yes | match | ok | 2.38 |
+| q06 | What are the specialties of the 10 highest-ranked providers, from rank 1 to rank 10? | yes | match | ok | 3.14 |
+| q07 | How many high-tier providers are already on the OIG exclusion list? | yes | match | ok | 2.36 |
+| q08 | Which specialty has the most providers in the high risk tier, and how many? | yes | match | ok | 2.62 |
+| q09 | How many rural providers are in the high risk tier? | yes | match | ok | 2.2 |
+| q10 | What is the average risk percentile of nurse practitioners in California? | yes | match | ok | 3.89 |
+| q11 | How many providers are in the high tier this year but were in the low tier the year before? | yes | match | ok | 3.07 |
+| q12 | What was the total Medicare payment to high-tier providers in the latest year, in dollars? | yes | match | ok | 3.25 |
+| q13 | How many high-tier providers are organizations rather than individuals? | yes | match | ok | 1.97 |
+| q14 | What is the average risk percentile for each urban/rural class in the latest year? Ignore providers without a class. | yes | match | ok | 3.05 |
+| q15 | What percentage of all high-tier providers are in California? | yes | match | ok | 3.6 |
+| q16 | How many providers in Puerto Rico were scored, and how many of them are in the high tier? | yes | match | ok | 3.47 |
+| q17 | How many states or territories have at least one high-tier provider? | yes | match | ok | 3.08 |
+| q18 | What was the total Medicare Part B payment across all providers in 2023? | yes | match | ok | 2.81 |
+| q19 | How many providers billed Medicare in each year from 2019 to 2024? | yes | match | ok | 3.18 |
+| q20 | Which 5 specialties had the highest total Medicare payment in 2024? | yes | match | ok | 2.84 |
+| q21 | What was the total Medicare payment to cardiology providers in each year from 2020 to 2024? | yes | match | ok | 3.28 |
+| q22 | In 2024, what was the average of internal medicine providers' payment per beneficiary? | yes | match | ok | 3.43 |
+| q23 | Which state had the highest total Medicare payment in 2022? | yes | match | ok | 2.43 |
+| q24 | How many providers in New York billed Medicare in 2024? | yes | match | ok | 2.16 |
+| q25 | How many providers saw their Medicare payment fall by more than 80% from 2023 to 2024? | yes | match | ok | 3.41 |
+| q26 | How many organizations, as opposed to individuals, billed Medicare in 2024? | **no** | 2 rows instead of 1 | ok | 2.66 |
+| q27 | What was the total number of services billed in Florida in 2021? | yes | match | ok | 2.14 |
+| q28 | What was the Medicare payment in each year from 2019 to 2024 of the provider ranked first on the current risk list? | yes | match | ok | 5.52 |
+| q29 | For the 3 highest-ranked providers on the risk list, what was each one's Medicare payment in 2023? Give the risk rank and the payment. | yes | match | ok | 3.73 |
+| q30 | In the latest year, how many providers had a payment per beneficiary z-score above 3 compared with their specialty in their state? | yes | match | ok | 3.81 |
+| q31 | What was the average Medicare payment per provider in Alaska in 2024? | yes | match | ok | 2.55 |
+| q32 | How many family practice providers billed Medicare in 2018? | yes | match | ok | 3.49 |
+| q33 | How many providers were in the high risk tier in 2023 according to the risk history? | yes | match | ok | 4.3 |
+| q34 | Of the providers in the high tier in 2022, how many were still in the high tier in 2023? | yes | match | ok | 6.18 |
+| q35 | How many providers were in the high tier in every scored year from 2022 to 2024? | yes | match | ok | 4.9 |
+| q36 | How many LEIE exclusions took effect in 2023? | yes | match | ok | 2.4 |
+| q37 | How many fraud-related exclusions took effect in 2024? | yes | match | ok | 2.67 |
+| q38 | Which 5 states have the most current exclusions? | yes | match | ok | 2.74 |
+| q39 | How many exclusions are marked as reinstated? | yes | match | ok | 2.12 |
+| q40 | What is the most common exclusion type among current exclusions, and how many are there? | yes | match | ok | 2.3 |
+| q41 | How many exclusion types count as fraud-related? | yes | match | ok | 2.06 |
+| q42 | What does exclusion type 1128b4 mean? | yes | match | ok | 2.68 |
+| q43 | How many current exclusions list an NPI? | yes | match | ok | 2.42 |
+| q44 | How many fraud-related exclusions took effect in each year from 2019 to 2024? | yes | match | ok | 2.56 |
+| q45 | How many individuals, not organizations, in Ohio are currently excluded? | yes | match | ok | 3.35 |
+| q46 | How many internal medicine providers are there in Texas in the latest scored year? | yes | match | ok | 2.7 |
+| q47 | What is the 99th percentile of payment per beneficiary for cardiology nationally in the latest year? | yes | match | ok | 2.56 |
+| q48 | Among specialties with at least 100 providers nationally, which has the highest median payment per service in the latest year? | yes | match | ok | 3.43 |
+| q49 | In the retrospective live check, how many fraud-related newly excluded providers had been in the model's top 1%, summed over all months? | yes | match | ok | 3.41 |
+| q50 | Which LEIE month had the most fraud-related new exclusions in the retrospective live check? | yes | match | ok | 3.68 |
+
+</details>
+
+Misses, with the SQL the agent ran:
+
+- **q26** How many organizations, as opposed to individuals, billed Medicare in 2024? (2 rows instead of 1)
+  - expected (first rows): `[[60982]]`; got: `[['individual', 1235757], ['organization', 60982]]`
+  - SQL: `SELECT entity_type, COUNT(DISTINCT npi) AS providers FROM AGENT.PROVIDER_BILLING WHERE data_year = 2024 AND entity_type IN ('organization', 'individual') GROUP BY entity_type ORDER BY entity_type LIMIT 500`
 
 ## Schema retrieval
 
@@ -103,11 +183,52 @@ supported (one sentence per fact, one quote per passage), then corrupted in seve
 | quote not in the passage | 90 | 90 | 100% |
 | real quote, attributed to another document's passage | 90 | 90 | 100% |
 | states a fraud verdict | 446 | 446 | 100% |
-| **all** | **2410** | **2403** | **100%** |
+| **all** | **2410** | **2403** | **99.7%** |
 
 ## Briefs (LLM)
 
-Not run yet: this part needs `ANTHROPIC_API_KEY` in `.env`. Run it with `make ai-eval PART=brief`.
+Last run 2026-12-21T01:54:32+00:00, model `claude-haiku-5-5` (effort medium), the same 30 providers.
+
+| Measure | Value |
+|---|---|
+| Sentences proposed / kept / removed | 364 / 356 / 8 |
+| Briefs that kept at least one guidance sentence | 18 of 30 |
+| Latency per brief, p50 / p90 | 11.4 s / 13.7 s |
+| LLM cost, total / per brief | $0.0500 / $0.00167 |
+| Tokens in / out | 124,424 / 80,159 |
+| Failed calls | 0 |
+
+Why the checker removed the LLM's sentences:
+
+| Reason | Sentences |
+|---|---|
+| number not in the cited sources | 5 |
+| sentence does not match its quote | 2 |
+| quote not in the cited passage | 1 |
+
+Examples of removed sentences:
+
+- [next_steps] "Examine whether the 2024 growth in payments and services, including the 83.3% payment increase, is tied to the 97% dual-eligible beneficiary share and the provider's billing arrangements.": quote not in the cited passage (P1: "percentage based billing arrangements may increase the risk of intentional upcoding")
+- [summary] "Services per beneficiary were 2.8 in 2024, and a risk tier is a prioritization for investigators, not a fraud verdict.": number not in the cited sources (2024 (cited: F5, F2))
+- [next_steps] "Examine the reasons behind the 2024 decline in payment per beneficiary and services, and confirm the NPI check against OIG's exclusion list (F7) is current before closing the review.": number not in the cited sources (2024 (cited: F3, F5, F7))
+- [next_steps] "Examine the 75% Medicaid overlap among the 343 beneficiaries and confirm the provider's status against the OIG exclusion list and the 2022 to 2024 percentile trend before prioritizing the case.": number not in the cited sources (2022 (cited: F5, F7, F8, F11))
+- [next_steps] "Note that the provider's NPI is not on OIG's current exclusion list, and weigh the beneficiary risk score of 1.29 alongside the 2024 billing changes when setting review priority.": number not in the cited sources (2024 (cited: F4, F7))
+- [next_steps] "Review the charge-to-allowed ratio on the provider's 2024 claims against Georgia and national Physician Assistant peers to understand the drivers named in the model.": number not in the cited sources (2024 (cited: F3, F4))
+- [next_steps] "Examine the procedure codes where services per code reached the 82nd percentile among national Pathology providers, and check the supporting documentation for those codes.": sentence does not match its quote (shared words: [])
+- [next_steps] "Confirm how the provider's billing is arranged and who receives Medicare payments, and note that the NPI is not on LEIE (F7) so exclusion status would not explain the review.": sentence does not match its quote (shared words: ['billing'])
+
+Planted errors in the LLM's own kept sentences:
+
+| Planted error | Planted | Caught | Rate |
+|---|---|---|---|
+| a number changed by about 37% | 293 | 293 | 100% |
+| right number, cites a fact without it | 293 | 293 | 100% |
+| cites a fact id that doesn't exist | 356 | 356 | 100% |
+| citations removed | 356 | 356 | 100% |
+| quote not in the passage | 25 | 25 | 100% |
+| real quote, attributed to another document's passage | 25 | 25 | 100% |
+| states a fraud verdict | 356 | 356 | 100% |
+| **all** | **1704** | **1704** | **100%** |
 
 ## Method notes and limitations
 

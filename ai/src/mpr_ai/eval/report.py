@@ -9,7 +9,9 @@ NOT_RUN = "Not run yet: this part needs `ANTHROPIC_API_KEY` in `.env`. Run it wi
 
 
 def pct(n: float, d: float) -> str:
-    return f"{100 * n / d:.0f}%" if d else "-"
+    if not d:
+        return "-"
+    return "100%" if n == d else f"{100 * n / d:.1f}%".replace(".0%", "%")
 
 
 def table(header: list[str], rows: list[list[Any]]) -> str:
@@ -177,7 +179,8 @@ def write_report(r: dict[str, Any], path: Path) -> None:
             for d in misses:
                 md += [
                     f"- **{d['id']}** {d['question']} ({d['why']})",
-                    f"  `{(d['sql'] or '').replace('|', '\\|')}`",
+                    f"  - expected (first rows): `{d['expected']}`; got: `{d['got']}`",
+                    f"  - SQL: `{' '.join((d['sql'] or '').split()).replace('|', '\\|')}`",
                 ]
             md.append("")
     else:

@@ -1,6 +1,6 @@
 # Status and handoff
 
-Last updated: 2026-12-19, at the M7 checkpoint: AI features (guidance RAG, Ask the data, verified briefs) are built, tested and partly evaluated; the LLM parts of the evaluation wait for an API key. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
+Last updated: 2026-12-20, at the M7 checkpoint: AI features (guidance RAG, Ask the data, verified briefs) are built, tested and fully evaluated with the real model; screenshots in docs/screenshots/m7. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
 
 ## Milestones
 
@@ -13,7 +13,7 @@ Last updated: 2026-12-19, at the M7 checkpoint: AI features (guidance RAG, Ask t
 | M4: all years, models, evaluation | Done; owner said go for M5 | `m4-models`, which contains M3 |
 | M5: scoring, monitoring, export, schedule, Fargate | Done; deployed to AWS and run once (see "M5 AWS run"). Owner approved deviations 10–13 and said go for M6 (2026-12-16) | `m5-production`, which contains M4 |
 | M6: API, worker, job queue, investigator app (local, Docker Compose) | Done. Owner approved deviations 14–17 and said go for M7 (2026-12-19) | `m6-app`, which contains M5 |
-| M7: AI features (RAG, Ask the data, briefs) + evaluation | **Built and tested; evaluation done except the two parts that need `ANTHROPIC_API_KEY` (see "M7 results")** | `m7-ai`, which contains M6 |
+| M7: AI features (RAG, Ask the data, briefs) + evaluation | **Done; evaluation complete, screenshots delivered, waiting for the owner's go-ahead (see "M7 results")** | `m7-ai`, which contains M6 |
 | M8 | Not started | |
 
 Branches are local only. Nothing is pushed: the owner's rule is "don't push". Nothing has been merged to `main` yet either; ask the owner before merging.
@@ -535,7 +535,7 @@ Branch `m6-app` (from `m5-production`). Everything runs locally; nothing changed
 1. ~~Go-ahead for M7~~: given 2026-12-19 ("keep the local Postgres": kept).
 2. ~~Confirm deviations 14–17~~: approved 2026-12-19.
 
-## M7 results (checkpoint, 2026-12-19)
+## M7 results (checkpoint, 2026-12-19; LLM evaluation 2026-12-20)
 
 Branch `m7-ai` (from `m6-app`). Nothing changed in AWS.
 
@@ -561,10 +561,16 @@ Branch `m7-ai` (from `m6-app`). Nothing changed in AWS.
 | Schema retrieval, 50 questions, 9 views | needed views in the top 4: **100%**; top 1: 60% (random: 11%) |
 | Brief checker, 30 providers, correct-by-construction briefs | **0 of 536** correct sentences removed |
 | Brief checker, 7 kinds of planted errors | **2,403 of 2,410 caught (99.7%)**. All 7 misses: a changed small number that happened to round to another number in the same cited fact ("reason 4 of 3" accepted as a rounding of "3.9 services per beneficiary"). Kept as a documented limit: closing it would also reject correct roundings. |
-| Ask the data, 50 questions vs independent answers | **not run: needs `ANTHROPIC_API_KEY`** (`make ai-eval PART=ask`) |
-| Real briefs, 30 providers, + planted errors in the LLM's sentences | **not run: needs `ANTHROPIC_API_KEY`** (`make ai-eval PART=brief`) |
+| Ask the data, 50 questions vs independent answers (`claude-haiku-5-5`, effort medium) | **49 of 50 exact matches (98%)**, none needed the retry; p50 2.8 s, p90 3.8 s; $0.0256 in total, $0.0005 per question |
+| The one miss (q26) | "How many organizations billed Medicare in 2024?": the agent returned both rows (individuals and organizations); the organization count (60,982) is right. Counted as a miss under the rule fixed in advance (same number of rows). |
+| Answer checker on those 50 answers | 4 sentences removed (numbers not in the result) |
+| Real briefs, 30 providers | **356 of 364 sentences kept (97.8%)**; 0 failed calls; p50 11.4 s; $0.050 in total, $0.0017 per brief; 18 of 30 briefs kept at least one guidance sentence |
+| Why the checker removed the 8 | 5 cited a correct year to a fact that doesn't contain it (e.g. a model-reason fact), 2 attached a quote to a sentence that doesn't share its words, 1 quote not verbatim. All 8 were in summary or next steps; none had a wrong amount. |
+| Planted errors in the LLM's own kept sentences | **1,704 of 1,704 caught (100%)** |
 
-Without a key, all LLM paths are tested with a scripted fake LLM (end to end through the worker, Postgres, pgvector and the DuckDB copy of the agent views). The request shape was checked against the installed SDK's types (anthropic 2.23: `output_config.effort` + `format: json_schema`, cached system block).
+Before the key arrived, every LLM path was tested with a scripted fake LLM (end to end through the worker, Postgres, pgvector and the DuckDB copy of the agent views). The tests never see a real key (the test fixture blanks it).
+
+**Screenshots** (demo mode, `docs/screenshots/m7/`): `01-ask-the-data` (answer, chart, table, SQL), `02-provider-brief` (13 of 13 sentences kept, sources linked), `03-data-health-ai` (AI usage card). Reviewing them led to fixes: SQL now shown formatted over several lines (it overflowed under the copy button), doubled card padding, the bar chart's label column, right-aligned number headers, thousands separators in answers, cost shown to $0.0001.
 
 **Checked for real (no LLM involved):**
 - `AGENT_READER` from the laptop and from inside the worker container (secret-mounted key): reads AGENT views; `SELECT` on SERVING/CLEAN fails to compile; `CREATE TABLE` is an access-control error.
@@ -572,8 +578,8 @@ Without a key, all LLM paths are tested with a scripted fake LLM (end to end thr
 - `guidance_job`: 91 documents, 1.7 minutes, about 0.04 credits. Export with the guidance tables: 19.6 minutes from the laptop (mostly the 1.5 GB `provider_years` upload), about 0.08 credits.
 
 **Cost:**
-- Claude: `claude-haiku-5-5` at $0.10 / $0.50 per million input / output tokens. Estimated about $0.001 per question and $0.002 per brief (thinking tokens count as output); the full LLM evaluation (50 questions + 30 briefs) about **$0.10-0.20**. Measured costs are logged per call and shown on the data health page.
-- Snowflake in M7 so far: about 0.17 credits on the pipeline warehouse, 0.05 on the agent warehouse (a handful of test queries, each paying the 60-second resume minimum). The Ask evaluation should add about 0.1-0.2. Total for the project so far: about 5.2 credits of the trial.
+- Claude: `claude-haiku-5-5` at $0.10 / $0.50 per million input / output tokens. **Measured: $0.0005 per question, $0.0017 per brief.** Spent in M7: about **$0.09** (evaluation $0.076, screenshots and test runs $0.011, warm-up calls $0.002), so about $2.73 of the owner's $2.82 balance is left. Every call is logged in `app.llm_calls` and summed on the data health page.
+- Snowflake in M7: about 0.17 credits on the pipeline warehouse and 0.05 on the agent warehouse on 2026-12-19; the evaluation on 2026-12-20 added about 0.12 (agent) and 0.04 (pipeline, the reference queries), metered as of 18:00 PT. The 120 agent queries executed for only 6.8 s in total: the bill is the 60-second resume minimum and the 60-second auto-suspend, so the per-query estimates in the app understate it. Total for the project: about 5.4 credits of the trial.
 - AWS: 29 MB of guidance originals plus one more serving export (1.65 GB, expires after 180 days): a few cents a month. No hourly resources.
 
 **Problems found and fixed while building:**
@@ -583,12 +589,15 @@ Without a key, all LLM paths are tested with a scripted fake LLM (end to end thr
 4. dbt model names must be unique: the agent models are `agent_<view>`, and an alias macro keeps the Snowflake view names clean.
 5. The guidance-index check had an ambiguous column (`embedding_model` in both tables): `brief` was silently not offered. Found by the worker test.
 6. The pipeline Dockerfile listed only the M5 workspace members; its next build would have failed. All three images now list every member.
+7. With the key in `.env`, one test picked it up: the test fixture now blanks `ANTHROPIC_API_KEY`, so tests never reach the real API.
+8. The AI Playwright test matched "SQL that ran" in the page description too, so it didn't really wait for the new answer. It now waits for the running state, then the exact heading.
 
 **Open for the owner:**
-1. **Add `ANTHROPIC_API_KEY` to `.env`** so the two LLM parts of the evaluation can run (`make ai-eval PART="ask brief"`, about $0.10-0.20 of Claude usage and 0.1-0.2 Snowflake credits), plus the M7 screenshots (`docs/screenshots/m7`). Then `make stack-up` shows the AI features.
+1. ~~Add `ANTHROPIC_API_KEY`~~: added 2026-12-20; LLM evaluation and screenshots done.
 2. Confirm deviations 18–24.
-3. **Snowflake trial (about 2027-01-28):** Ask the data queries Snowflake as `AGENT_READER`. After the trial it works only on pay-as-you-go (each question resumes the agent warehouse: at least 60 seconds, about 0.017 credits). Briefs, RAG and the rest of the app need no Snowflake.
-4. Go-ahead for M8.
+3. Optional, small: give every fact its year (e.g. "Model reason 1 of 3 for 2024: ..."), so the 5 citation slips above would be kept; then re-run `make ai-eval PART=brief` (about $0.05). Not done, to keep the evaluation as first measured.
+4. **Snowflake trial (about 2027-01-28):** Ask the data queries Snowflake as `AGENT_READER`. After the trial it works only on pay-as-you-go (each question resumes the agent warehouse: at least 60 seconds, about 0.017 credits). Briefs, RAG and the rest of the app need no Snowflake.
+5. Go-ahead for M8.
 
 ## Working with the owner
 
