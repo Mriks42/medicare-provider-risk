@@ -33,7 +33,8 @@ DBT := cd dbt && uv run dbt
 .PHONY: help setup test lint dagster-dev ingest-dev clean-dev features-dev train-dev train-all train-all-3y feature-examples dbt-ci dbt-parse dbt-build dbt-fixtures tf-outputs tf-fmt tf-fmt-check tf-validate tf-bootstrap tf-init tf-plan tf-apply app-up app-down \
 	score monitor export monthly guidance ai-eval mlflow-push pg-up pg-down pg-load pg-psql \
 	stack-up stack-down dagster-ui db-migrate create-user api-dev worker-dev web-dev web-test e2e \
-	pipeline-image pipeline-push pipeline-run-local pipeline-run-aws pipeline-logs
+	pipeline-image pipeline-push pipeline-run-local pipeline-run-aws pipeline-logs \
+	app-images app-push app-secrets app-bootstrap app-load app-user app-init app-restart web-deploy deploy app-status
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -188,7 +189,7 @@ IMAGE_TAG   ?= $(shell git rev-parse --short=12 HEAD)
 LOCAL_IMAGE := mpr-pipeline:$(IMAGE_TAG)
 
 pipeline-image: ## Build the pipeline image (linux/arm64), tagged with the current commit
-	@git diff --quiet HEAD -- pipeline ml libs dbt pyproject.toml uv.lock || \
+	@git diff --quiet HEAD -- pipeline ml ai libs dbt pyproject.toml uv.lock || \
 	  (echo "Uncommitted changes in the image sources: commit first (the tag is the commit)."; exit 1)
 	@# --provenance/--sbom off: one image manifest per push. Attestations add untagged ECR entries
 	@# that count toward the "keep the last 5" lifecycle rule and could expire a live image's parts.
@@ -233,7 +234,7 @@ tf-bootstrap: ## Create the Terraform state bucket (run once) and write backend.
 tf-init: ## Initialise the environment with the S3 backend
 	$(TFA) -chdir=$(TF_DIR) init -backend-config=backend.hcl -input=false
 
-tf-plan: ## Plan the environment, save it to tfplan (PIPELINE_TAG=<commit>: deploy that image)
+tf-plan: ## Plan the environment as deployed (deploy.auto.tfvars), save it to tfplan (PIPELINE_TAG=<commit> overrides)
 	$(TFA) -chdir=$(TF_DIR) plan -out=tfplan $(if $(PIPELINE_TAG),-var pipeline_image_tag=$(PIPELINE_TAG))
 
 tf-apply: ## Apply the saved plan (review the tf-plan output first)
@@ -243,10 +244,74 @@ tf-outputs: ## Show Terraform outputs (bucket, roles, ECR URLs)
 	$(TFA) -chdir=$(TF_DIR) output
 
 # ---------------------------------------------------------------------
-# Always-on app (M8)
+# The app in AWS (M8). Deploys run from the laptop with `aws login --profile mpr` (GitHub OIDC is
+# blocked on this account). What is deployed is recorded in the git-ignored
+# environments/dev/deploy.auto.tfvars (image tags, app on/off), so every plan starts from it.
+# app-up / app-down ask before applying; YES=1 skips the question.
 # ---------------------------------------------------------------------
-app-up: ## Bring up the always-on app (arrives in M8)
-	@echo "app-up arrives in M8: restore RDS from the latest snapshot, then apply with app_enabled=true."; exit 1
+DEPLOY_VARS := uv run python infra/scripts/deploy_vars.py
+CONFIRM = @[ "$(YES)" = 1 ] || { read -p "$(1) [y/N] " a; [ "$$a" = y ]; }
 
-app-down: ## Tear down the always-on app to save money (arrives in M8)
-	@echo "app-down arrives in M8: take a final RDS snapshot, then apply with app_enabled=false."; exit 1
+app-images: ## Build the api, worker and pipeline images (linux/arm64), tagged with the commit
+	@git diff --quiet HEAD -- apps libs ai pipeline ml dbt pyproject.toml uv.lock || \
+	  (echo "Uncommitted changes in the image sources: commit first (the tag is the commit)."; exit 1)
+	docker build --platform linux/arm64 --provenance=false --sbom=false -f apps/api/Dockerfile -t mpr-api:$(IMAGE_TAG) .
+	docker build --platform linux/arm64 --provenance=false --sbom=false -f apps/worker/Dockerfile -t mpr-worker:$(IMAGE_TAG) .
+	$(MAKE) pipeline-image
+
+app-push: app-images ## Push the three images to ECR and record their tags
+	infra/scripts/push-image.sh mpr-api:$(IMAGE_TAG) api $(IMAGE_TAG)
+	infra/scripts/push-image.sh mpr-worker:$(IMAGE_TAG) worker $(IMAGE_TAG)
+	infra/scripts/push-image.sh $(LOCAL_IMAGE) pipeline $(IMAGE_TAG)
+	$(DEPLOY_VARS) app_image_tag=$(IMAGE_TAG) pipeline_image_tag=$(IMAGE_TAG)
+
+app-secrets: ## Fill the app's secrets in Secrets Manager from .env (never printed)
+	uv run python infra/scripts/app_secrets.py
+
+app-up: ## Bring the app up: restores the newest DB snapshot, plans, asks, applies (hourly-billed)
+	@snap=$$(infra/scripts/latest-db-snapshot.sh); \
+	  echo "database: $${snap:-new and empty (afterwards: make app-init)}"; \
+	  $(TFA) -chdir=$(TF_DIR) plan -out=tfplan -var app_enabled=true -var db_snapshot_identifier=$$snap && \
+	  echo "$$snap" > $(TF_DIR)/.snapshot
+	$(call CONFIRM,Apply this plan? The app is billed by the hour while it is up.)
+	$(TFA) -chdir=$(TF_DIR) apply tfplan
+	$(DEPLOY_VARS) app_enabled=true db_snapshot_identifier=$$(cat $(TF_DIR)/.snapshot)
+	@echo "app: $$($(TFA) -chdir=$(TF_DIR) output -raw app_url)"
+
+app-down: ## Take the app down (final DB snapshot first); CloudFront, the web bucket and secrets stay
+	$(TFA) -chdir=$(TF_DIR) plan -out=tfplan -var app_enabled=false
+	$(call CONFIRM,Apply this plan? The database is snapshotted and then deleted.)
+	$(TFA) -chdir=$(TF_DIR) apply tfplan
+	$(DEPLOY_VARS) app_enabled=false
+
+app-bootstrap: ## One-off task: database roles, schemas and extensions (new database only)
+	infra/scripts/run-app-task.sh bootstrap
+
+app-load: ## One-off task: load the latest serving export from S3 into RDS (no Snowflake)
+	infra/scripts/run-app-task.sh load
+
+app-user: ## One-off task: create the demo account from .env DEMO_USER_* (skipped if it exists)
+	infra/scripts/run-app-task.sh user
+
+app-init: app-bootstrap app-load app-user app-restart ## First start on a new, empty database
+
+app-restart: ## Restart the api and worker services and wait until they are stable
+	@for s in api worker; do AWS_PROFILE=$(TF_AWS_PROFILE) aws ecs update-service --region $(AWS_REGION) \
+	  --cluster mpr-$(TF_ENV) --service $$s --force-new-deployment --query 'service.serviceName' --output text; done
+	AWS_PROFILE=$(TF_AWS_PROFILE) aws ecs wait services-stable --region $(AWS_REGION) --cluster mpr-$(TF_ENV) --services api worker
+	@echo "api and worker are stable"
+
+web-deploy: ## Build the web app and publish it to S3 + CloudFront
+	infra/scripts/web-deploy.sh
+
+deploy: app-push ## Build, push and roll out a new version (images, task definitions, web)
+	$(TFA) -chdir=$(TF_DIR) plan -out=tfplan
+	$(call CONFIRM,Apply this plan?)
+	$(TFA) -chdir=$(TF_DIR) apply tfplan
+	infra/scripts/web-deploy.sh
+
+app-status: ## What is deployed, the app URL, and the ECS services
+	@$(DEPLOY_VARS) --show
+	@$(TFA) -chdir=$(TF_DIR) output -raw app_url; echo
+	@AWS_PROFILE=$(TF_AWS_PROFILE) aws ecs describe-services --region $(AWS_REGION) --cluster mpr-$(TF_ENV) \
+	  --services api worker --query 'services[].[serviceName,status,runningCount,desiredCount]' --output table 2>/dev/null || true

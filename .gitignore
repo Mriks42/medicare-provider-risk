@@ -60,6 +60,7 @@ logs/
 backend.hcl
 *.tfplan
 tfplan
+.snapshot
 crash.log
 crash.*.log
 
