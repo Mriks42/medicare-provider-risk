@@ -1,4 +1,4 @@
-import { Activity, BarChart3, Boxes, Info, ListOrdered, LogOut, Menu, MessageSquareText } from "lucide-react";
+import { Activity, BarChart3, Boxes, ListOrdered, LogOut, Menu, MessageSquareText } from "lucide-react";
 import { Suspense, useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { Brand } from "@/components/Brand";
@@ -78,11 +78,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         ))}
       </nav>
 
-      <div className="mt-auto space-y-3">
-        <div className="flex items-start gap-2 rounded-lg bg-zinc-50 px-3 py-2.5 text-xs leading-relaxed text-zinc-500 ring-1 ring-zinc-200/70">
-          <Info className="mt-0.5 size-3.5 shrink-0 text-zinc-400" aria-hidden />
-          Prioritization for investigators, not a fraud verdict.
-        </div>
+      <div className="mt-auto border-t pt-3">
         <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
           <span
             className="flex size-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-medium text-white"

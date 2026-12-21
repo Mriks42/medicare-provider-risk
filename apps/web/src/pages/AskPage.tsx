@@ -36,6 +36,10 @@ export function AskPage() {
     },
   });
   const current = selected ?? history.data?.[0]?.id ?? null;
+  // each question once (the newest run of it), the last 8
+  const recent = (history.data ?? [])
+    .filter((j, i, all) => all.findIndex((k) => sameQuestion(k, j)) === i)
+    .slice(0, 8);
   const job = useJob<AskResult>(current);
   const finished = job.data && !isActive(job.data) ? job.data.id : null;
   useEffect(() => {
@@ -117,7 +121,7 @@ export function AskPage() {
           </CardHeader>
           <CardContent>
             <ul className="space-y-1">
-              {(history.data ?? []).map((j) => (
+              {recent.map((j) => (
                 <li key={j.id}>
                   <button
                     type="button"
@@ -136,6 +140,11 @@ export function AskPage() {
       </div>
     </div>
   );
+}
+
+function sameQuestion(a: Job<AskResult>, b: Job<AskResult>) {
+  const norm = (j: Job<AskResult>) => String(j.payload.question ?? "").trim().toLowerCase();
+  return norm(a) === norm(b);
 }
 
 function EmptyState() {

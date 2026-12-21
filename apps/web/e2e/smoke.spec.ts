@@ -79,6 +79,7 @@ test("an investigator signs in, works the list, opens a profile and the other pa
 
   await page.getByRole("link", { name: "Data health" }).click();
   await expect(page.getByText("Live check").first()).toBeVisible();
-  await expect(page.getByText("Sources", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot="card-title"]', { hasText: /^Sources$/ })).toBeVisible();
+  await expect(page.getByText("Last pipeline run")).toBeVisible(); // the status summary
   await shot(page, "08-data-health");
 });

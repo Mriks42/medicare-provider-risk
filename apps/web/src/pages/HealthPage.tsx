@@ -118,6 +118,8 @@ export function HealthPage() {
         }
       />
 
+      <HealthSummary h={h} />
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Sources</CardTitle>
@@ -307,6 +309,41 @@ export function HealthPage() {
       </Card>
 
       {h.ai && <AiUsageCard ai={h.ai} />}
+    </div>
+  );
+}
+
+/** One line that answers "is anything wrong?" before the details. */
+function HealthSummary({ h }: { h: Health }) {
+  const okSources = h.sources.filter((s) => s.status === "ok").length;
+  const last = h.runs[0];
+  const failing = h.dbt.problems.filter((p) => p.status === "error" || p.status === "fail").length;
+  const aiKinds = [...new Set((h.ai?.workers ?? []).flatMap((w) => w.kinds).filter((k) => k === "ask" || k === "brief"))];
+  const items: { ok: boolean | null; label: string; value: string }[] = [
+    { ok: okSources === h.sources.length, label: "Sources", value: `${okSources} of ${h.sources.length} OK` },
+    {
+      ok: last ? last.status === "success" : null,
+      label: "Last pipeline run",
+      value: last ? `${last.status === "success" ? "Succeeded" : last.status === "failure" ? "Failed" : last.status[0].toUpperCase() + last.status.slice(1)}, ${fmt.date(last.started_at)}` : "None yet",
+    },
+    { ok: failing === 0, label: "dbt tests and models", value: failing === 0 ? "None failing" : `${failing} failing` },
+    { ok: aiKinds.length ? true : null, label: "AI features", value: aiKinds.length ? `On (${aiKinds.join(", ")})` : "Off" },
+  ];
+  return (
+    <div className="grid gap-px overflow-hidden rounded-xl border bg-border shadow-xs sm:grid-cols-2 lg:grid-cols-4">
+      {items.map((i) => {
+        const Icon = i.ok === null ? CircleHelp : i.ok ? CheckCircle2 : AlertTriangle;
+        const color = i.ok === null ? "text-zinc-400" : i.ok ? "text-[var(--success-text)]" : "text-[#9a6a00]";
+        return (
+          <div key={i.label} className="flex items-center gap-3 bg-card px-4 py-3">
+            <Icon className={`size-5 shrink-0 ${color}`} aria-hidden />
+            <div className="min-w-0">
+              <div className="text-xs text-muted-foreground">{i.label}</div>
+              <div className="truncate text-sm font-medium text-zinc-900">{i.value}</div>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

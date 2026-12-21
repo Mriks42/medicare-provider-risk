@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 50;
 const ALL = "__all";
-const SORTABLE = new Set(["rank", "payment", "name", "specialty", "state", "percentile"]);
+const SORTABLE = new Set(["rank", "payment", "name", "specialty", "state"]);
 
 function useDebounced<T>(value: T, ms = 300) {
   const [v, setV] = useState(value);
@@ -99,29 +99,44 @@ export function RiskListPage() {
       {
         id: "rank",
         header: "Rank",
-        cell: ({ row }) => <span className="tabular font-medium">{fmt.int(row.original.rank)}</span>,
+        cell: ({ row }) => {
+          const r = row.original;
+          const prior =
+            r.prior_year_percentile != null ? `Last year: ${fmt.percentile(r.prior_year_percentile)} percentile` : "No prior scored year";
+          return (
+            <span className="tabular whitespace-nowrap" title={prior}>
+              <span className="font-semibold text-zinc-900">{fmt.int(r.rank)}</span>
+              <span className="ml-1.5 text-xs text-muted-foreground">{fmt.top(r.rank, r.n_scored)}</span>
+            </span>
+          );
+        },
       },
       {
         id: "name",
         header: "Provider",
-        cell: ({ row }) => (
-          <div className="min-w-0 max-w-56 whitespace-normal">
+        cell: ({ row }) => {
+          const r = row.original;
+          const name = `${r.display_name ?? r.npi_label}${r.credentials ? `, ${r.credentials}` : ""}`;
+          return (
             <Link
-              to={`/providers/${row.original.npi}`}
-              className="font-medium text-zinc-900 hover:underline"
+              to={`/providers/${r.npi}`}
+              className="block max-w-56 truncate font-medium text-zinc-900 hover:underline"
+              title={`${name} · ${r.npi_label}`}
               onClick={(e) => e.stopPropagation()}
             >
-              {row.original.display_name ?? row.original.npi_label}
-              {row.original.credentials ? `, ${row.original.credentials}` : ""}
+              {name}
             </Link>
-            <div className="tabular text-xs text-muted-foreground">{row.original.npi_label}</div>
-          </div>
-        ),
+          );
+        },
       },
       {
         id: "specialty",
         header: "Specialty",
-        cell: ({ row }) => <span className="block max-w-48 whitespace-normal">{row.original.specialty ?? "-"}</span>,
+        cell: ({ row }) => (
+          <span className="block max-w-44 truncate" title={row.original.specialty ?? undefined}>
+            {row.original.specialty ?? "-"}
+          </span>
+        ),
       },
       {
         id: "state",
@@ -133,24 +148,15 @@ export function RiskListPage() {
         header: "Tier",
         enableSorting: false,
         cell: ({ row }) => (
-          <div className="flex flex-col items-start gap-1">
+          <div className="flex items-center gap-1.5">
             <TierBadge tier={row.original.tier} />
             {row.original.currently_excluded && (
-              <span className="text-xs text-muted-foreground">Already excluded</span>
-            )}
-          </div>
-        ),
-      },
-      {
-        id: "percentile",
-        header: "Rank in year",
-        cell: ({ row }) => (
-          <div className="tabular">
-            {fmt.top(row.original.rank, row.original.n_scored)}
-            {row.original.prior_year_percentile != null && (
-              <div className="text-xs text-muted-foreground">
-                prior year: {fmt.percentile(row.original.prior_year_percentile)} percentile
-              </div>
+              <span
+                className="rounded border px-1 py-px text-[11px] text-muted-foreground"
+                title={`Already on the OIG exclusion list since ${fmt.date(row.original.excluded_on)}`}
+              >
+                Excluded
+              </span>
             )}
           </div>
         ),
@@ -160,7 +166,9 @@ export function RiskListPage() {
         header: "Top reason",
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="line-clamp-2 block max-w-sm min-w-56 whitespace-normal text-zinc-700">{row.original.top_reason ?? "-"}</span>
+          <span className="block max-w-[26rem] min-w-48 truncate text-zinc-700" title={row.original.top_reason ?? undefined}>
+            {row.original.top_reason ?? "-"}
+          </span>
         ),
       },
       {
