@@ -59,7 +59,7 @@ logs/
 !*.tfvars.example
 backend.hcl
 *.tfplan
-tfplan
+tfplan*
 .snapshot
 crash.log
 crash.*.log
