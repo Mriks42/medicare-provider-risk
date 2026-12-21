@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable
 from fastapi import FastAPI, Request, Response
 
 from mpr_api.routes import ai, auth, health, jobs, meta, model, peers, providers
+from mpr_common.settings import get_settings
 
 log = logging.getLogger("mpr_api")
 
@@ -23,8 +24,9 @@ def create_app() -> FastAPI:
         title="Medicare Provider Risk API",
         description="Prioritization for investigators, not a fraud verdict.",
         version="0.7.0",
-        docs_url="/api/docs",
-        openapi_url="/api/openapi.json",
+        # off in AWS (API_DOCS=false): the schema is no secret, but there is no reason to publish it
+        docs_url="/api/docs" if get_settings().api_docs else None,
+        openapi_url="/api/openapi.json" if get_settings().api_docs else None,
         redoc_url=None,
     )
     for router in (

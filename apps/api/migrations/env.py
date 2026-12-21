@@ -25,8 +25,15 @@ def include_name(name, type_, parent_names):  # type: ignore[no-untyped-def]
 def run_migrations_online() -> None:
     engine = config.attributes.get("engine") or make_engine(get_settings())
     with engine.connect() as connection:
-        connection.execute(text(f"create schema if not exists {APP_SCHEMA}"))
-        connection.commit()
+        # Create the schema only when missing: `create schema if not exists` needs CREATE on the
+        # database even when the schema is there, and in AWS mpr_app owns `app` but may not create
+        # schemas (make app-bootstrap makes it).
+        exists = connection.execute(
+            text("select 1 from pg_namespace where nspname = :s"), {"s": APP_SCHEMA}
+        ).first()
+        if not exists:
+            connection.execute(text(f"create schema {APP_SCHEMA}"))
+        connection.commit()  # end the implicit transaction, or Alembic's work is rolled back
         context.configure(
             connection=connection,
             target_metadata=target_metadata,

@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     mask_provider_names: bool = False
     # Rows an investigator may export in one CSV job.
     export_max_rows: int = 50_000
+    # Interactive API docs at /api/docs (off in AWS).
+    api_docs: bool = True
 
     # Worker (M6)
     worker_poll_seconds: float = 2.0
