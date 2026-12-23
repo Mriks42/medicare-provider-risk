@@ -32,8 +32,9 @@ resource "aws_db_parameter_group" "this" {
   description = "Serving database: TLS required, slow-statement logging"
 
   parameter {
-    name  = "rds.force_ssl"
-    value = "1"
+    name         = "rds.force_ssl"
+    value        = "1"
+    apply_method = "pending-reboot" # how RDS stores it; a new instance starts with it in force
   }
 
   parameter {

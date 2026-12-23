@@ -176,9 +176,10 @@ resource "aws_cloudfront_distribution" "this" {
     }
   }
 
+  # The default *.cloudfront.net certificate: AWS keeps its security policy at TLSv1 whatever is
+  # asked for (a stricter minimum needs a custom domain and an ACM certificate; ROADMAP).
   viewer_certificate {
     cloudfront_default_certificate = true
-    minimum_protocol_version       = "TLSv1.2_2021"
   }
 }
 
