@@ -1,6 +1,6 @@
 # Status and handoff
 
-Last updated: 2026-12-20, at the M7 checkpoint: AI features (guidance RAG, Ask the data, verified briefs) are built, tested and fully evaluated with the real model; screenshots in docs/screenshots/m7. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
+Last updated: 2026-12-22, at the M8 checkpoint: the app is deployed to AWS and live at https://d1ug7fvpl0qoiy.cloudfront.net (demo mode), with README, RUNBOOK, COSTS and ROADMAP written. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
 
 ## Milestones
 
@@ -13,8 +13,8 @@ Last updated: 2026-12-20, at the M7 checkpoint: AI features (guidance RAG, Ask t
 | M4: all years, models, evaluation | Done; owner said go for M5 | `m4-models`, which contains M3 |
 | M5: scoring, monitoring, export, schedule, Fargate | Done; deployed to AWS and run once (see "M5 AWS run"). Owner approved deviations 10–13 and said go for M6 (2026-12-16) | `m5-production`, which contains M4 |
 | M6: API, worker, job queue, investigator app (local, Docker Compose) | Done. Owner approved deviations 14–17 and said go for M7 (2026-12-19) | `m6-app`, which contains M5 |
-| M7: AI features (RAG, Ask the data, briefs) + evaluation | **Done; evaluation complete, screenshots delivered, waiting for the owner's go-ahead (see "M7 results")** | `m7-ai`, which contains M6 |
-| M8 | Not started | |
+| M7: AI features (RAG, Ask the data, briefs) + evaluation | Done; owner said go for M8 (2026-12-21) | `m7-ai`, which contains M6 |
+| M8: deploy to AWS, CI, README / RUNBOOK / COSTS / ROADMAP | **Done; app live, waiting for the owner's review (see "M8 results")** | `m8-deploy`, which contains M7 |
 
 Branches are local only. Nothing is pushed: the owner's rule is "don't push". Nothing has been merged to `main` yet either; ask the owner before merging.
 
@@ -29,7 +29,7 @@ Branches are local only. Nothing is pushed: the owner's rule is "don't push". No
   - IAM role `mpr-dev-pipeline-local` and policy `mpr-dev-pipeline-lake`
   - Secrets `mpr-dev/snowflake/pipeline-private-key` and `mpr-dev/snowflake/agent-private-key`, values set with the CLI
   - budget `mpr-dev-monthly` at $25
-- Nothing hourly-billed exists. The estimated running cost is about $1/month.
+- Hourly-billed resources exist only while the app is up (M8, below). Without the app the account costs about $1/month.
 - **M5, applied 2026-12-16 with the owner's OK (33 resources, then the OCSP rule; 55 in the env now):**
   - VPC `10.40.0.0/16` with 2 public and 2 private subnets, internet gateway (no NAT), S3 gateway endpoint, pipeline security group (HTTPS out, plus HTTP out for OCSP: one more rule, added after the first run started, 34 resources in total)
   - ECS cluster `mpr-dev`, task definition `mpr-dev-pipeline` (ARM64, 2 vCPU / 12 GB, image `mpr-dev/pipeline:8291740e7177`), log group `/ecs/mpr-dev/pipeline`
@@ -40,6 +40,10 @@ Branches are local only. Nothing is pushed: the owner's rule is "don't push". No
 - `s3://<lake>/mlflow/tracking/mlflow.db`: copy of the MLflow tracking DB that the Fargate task reads (`make mlflow-push`).
 - `s3://<lake>/serving/<export_id>/`: Parquet exports of the serving tables (about 1.7 GB each, mostly `provider_years`), and `serving/latest.json`. The latest (`20261220T035555Z-db7806a3`, M7) includes `guidance_docs` and `guidance_chunks`.
 - `s3://<lake>/raw/guidance_docs/<doc_id>/`: the 91 OIG guidance originals (29 MB) with a `meta.json` each (M7).
+- **M8, applied 2026-12-22 with the owner's OK** (details in "M8 results"):
+  - kept through `app-down` (free or cents): security groups for the VPC link, API, worker and RDS; the RDS subnet and parameter groups; secrets `mpr-dev/app/config`, `mpr-dev/app/anthropic`, `mpr-dev/db/passwords`; per-service IAM roles; log groups; the private web bucket `mpr-dev-web-<account>` behind CloudFront `E25442YNN1GO5J` (https://d1ug7fvpl0qoiy.cloudfront.net); the worker error alarm; the FARGATE_SPOT capacity provider; a 30-day expiry on `exports/` in the lake
+  - **while the app is up (about $1.30/day):** RDS `mpr-dev-db` (PostgreSQL 17, db.t4g.micro, 20 GB gp3), ECS services `api` and `worker`, API Gateway HTTP API `mpr-dev-api` with its VPC Link, Cloud Map namespace `mpr-dev.internal`, the API 5xx alarm
+  - what is deployed is recorded in `infra/terraform/environments/dev/deploy.auto.tfvars` (git-ignored): image tags, `app_enabled`, `app_installed`
 
 **Snowflake** (Enterprise trial with $400 of credits, ending about 2027-01-28; region AWS_US_EAST_2):
 - **setup.sql Part A has been run**:
@@ -149,13 +153,20 @@ make ai-eval                       # retrieval + checker evaluation, no LLM -> d
 make ai-eval PART="ask brief"      # the LLM parts (needs ANTHROPIC_API_KEY in .env; Snowflake for ask)
 make stack-up                      # the worker offers Ask the data and briefs when it has the key
 SCREENSHOTS=1 make e2e BASE_URL=http://localhost:8080   # with MASK_PROVIDER_NAMES=true; AI shots go to docs/screenshots/m7
+
+# M8 (AWS app; docs/RUNBOOK.md has the details)
+make app-status                    # what is deployed, the URL, the ECS services
+make app-down / make app-up        # take it down (final snapshot) / bring it back (restore), each asks first
+make deploy                        # new version: build + push images, plan, ask, apply, web
+make app-destroy / make app-install   # remove everything the app keeps ($0) / put it back
+BASE_URL=https://d1ug7fvpl0qoiy.cloudfront.net npx playwright test --workers=1   # in apps/web, with DEMO_USER_* from .env
 ```
 
 344 Python tests, 138 dbt CI checks, 5 web unit tests and 2 Playwright tests pass in M7 (249, 118, 5, 1 in M6); ruff, mypy and tsc are clean. Every job run through `mpr_pipeline.run` lands in `MPR.OPS.PIPELINE_RUNS`.
 
 Terraform commands go through the Makefile, which sets `AWS_PROFILE=mpr` for Terraform only. Pipeline commands take `AWS_PROFILE=mpr-pipeline` from `.env`.
 
-## Deviations from the brief (1–17 approved by the owner: 10–13 on 2026-12-16, 14–17 on 2026-12-19; 18–24 are M7 choices to confirm)
+## Deviations from the brief (1–17 approved by the owner: 10–13 on 2026-12-16, 14–17 on 2026-12-19; 18–24 (M7) and 25–30 (M8) are choices to confirm)
 
 1. **App Runner → ECS Fargate + API Gateway HTTP API (VPC Link + Cloud Map).** App Runner is closed to new AWS customers.
 2. **Snowflake loads through an internal stage, not the S3 external stage.** The account is an AWS "projects" account, and its unmodifiable managed RCP `DenyAnyoneOutsideMyOrgAndAWS` denies `sts:*` and `s3:*` to principals outside the AWS organization, Snowflake's IAM user included. `SYSTEM$VALIDATE_STORAGE_INTEGRATION` fails with "not authorized to perform sts:AssumeRole".
@@ -187,6 +198,13 @@ Terraform commands go through the Makefile, which sets `AWS_PROFILE=mpr` for Ter
 22. **(M7, to confirm) Additions beyond the brief:** (a) the Ask the data answer is checked like a brief: a sentence whose number is not in the query result is removed; (b) a per-investigator cap of 100 AI jobs per 24 hours (`AI_DAILY_JOBS_PER_USER`); (c) verdict language ("committed fraud", "is guilty", ...) is removed from briefs and answers.
 23. **(M7, to confirm) Schema retrieval at view level, top 4 views to the LLM (6 on the retry).** With 9 views every question's views are in the top 4 (eval). It keeps prompts short now and scales when views are added.
 24. **(M7, to confirm) The worker image is 2.4 GB** because sentence-transformers needs torch (CPU-only wheels; the CUDA build would be several GB more). For M8: about 0.7 GB compressed in ECR (a few cents a month) and a slower first pull on Fargate. A lighter ONNX runtime would need a different library than the brief's sentence-transformers.
+
+25. **(M8, to confirm) Deploys run from the laptop; GitHub Actions does CI only.** `make deploy` builds the arm64 images, pushes them, applies the new task definitions and publishes the web build. Deviation 7's AWS-side options (CodePipeline / CodeBuild with a GitHub connection, Amplify) were not tried: they pull from GitHub, and nothing is pushed (the owner's rule). They can be revisited once the repository is on GitHub.
+26. **(M8, to confirm) The worker runs on regular Fargate**, not Spot: Fargate Spot for ARM64 tasks wasn't verified on this account. `worker_use_spot = true` switches it (about 70% less for the worker).
+27. **(M8, to confirm) Demo mode is on in AWS** (`mask_provider_names = true`): a public URL should not show a risk tier next to a real person's name. Set it to false in `terraform.tfvars` for real use.
+28. **(M8, to confirm) CI covers the brief's list except Playwright**, which needs a running stack with data; it runs against the live site instead (`--workers=1`). CI builds the images for amd64 to check the Dockerfiles; the deployed arm64 images are built on the laptop.
+29. **(M8, addition the owner asked for) `make app-destroy` / `make app-install`** remove and restore what `app-down` keeps (secrets, roles, snapshots, app images), so the app can cost $0. App secrets have no recovery window, so their names can be reused at once.
+30. **(M8, to confirm) Interactive API docs are off in AWS** (`API_DOCS=false`); they stay on locally.
 
 ## M2 results (checkpoint, 2026-12-15)
 
@@ -601,6 +619,51 @@ Before the key arrived, every LLM path was tested with a scripted fake LLM (end 
 3. Optional, small: give every fact its year (e.g. "Model reason 1 of 3 for 2024: ..."), so the 5 citation slips above would be kept; then re-run `make ai-eval PART=brief` (about $0.05). Not done, to keep the evaluation as first measured.
 4. **Snowflake trial (about 2027-01-28):** Ask the data queries Snowflake as `AGENT_READER`. After the trial it works only on pay-as-you-go (each question resumes the agent warehouse: at least 60 seconds, about 0.017 credits). Briefs, RAG and the rest of the app need no Snowflake.
 5. Go-ahead for M8.
+
+## M8 results (checkpoint, 2026-12-22)
+
+Branch `m8-deploy` (from `m7-ai`). The owner approved the plan and the cost (about $40/month while up, about $1.30/day) on 2026-12-22 and plans to keep the app up for about 4 days: **take it down around 2026-12-26** with `make app-down`.
+
+**Live:** https://d1ug7fvpl0qoiy.cloudfront.net (demo mode, names masked; the demo account is `DEMO_USER_EMAIL` from `.env`). The API is reached through CloudFront at `/api/*`.
+
+| Piece | Where | What |
+|---|---|---|
+| Network | `modules/network` | Security groups: VPC Link → API on 8000 only; API, worker and pipeline → RDS on 5432; nothing else inbound. No NAT, no load balancer. |
+| Database | `modules/database` | RDS PostgreSQL 17, db.t4g.micro, 20 GB gp3, private, encrypted, TLS forced, master password managed by RDS. `app-down` takes a final snapshot, `app-up` restores the newest. |
+| API and worker | `modules/app` | Fargate ARM64 (0.25 vCPU / 0.5 GB and 0.25 vCPU / 1 GB) in public subnets with public IPs; one execution role and one task role per service; secrets injected by ECS; deployment circuit breaker with rollback. |
+| API Gateway | `modules/app` | HTTP API → VPC Link → Cloud Map (SRV). Throttling 50 requests/s (2/s on sign-in). JSON access logs without query strings. |
+| Web | `modules/frontend` | Private S3 bucket behind CloudFront (OAC), SPA routing function, security headers (CSP, HSTS, frame DENY, nosniff); `/api/*` forwarded uncached. |
+| Alarms | `modules/monitoring` | API 5xx (≥ 5 in 5 minutes) and worker errors → the SNS email (subscription confirmed). |
+| Database roles | `mpr_api.cli bootstrap-db` | `mpr_app` (API and worker: owns `app`, reads `serving`) and `mpr_loader` (pipeline: owns `serving`). The RDS master user is used only by the one-off bootstrap task. Rehearsed first on a scratch local database with a non-superuser master. |
+| Deploy tooling | `Makefile`, `infra/scripts/` | `app-push`, `app-up`, `app-down`, `app-init`, `deploy`, `web-deploy`, `app-destroy`, `app-install`, `app-secrets` (`ROTATE=jwt\|db`), `app-password`, `app-status`. Plans are shown and confirmed before applying; deployed state is recorded only after a successful apply. |
+| CI | `.github/workflows/ci.yml` | Lint, tests with a pgvector service, dbt on fixtures, Terraform fmt and validate, web typecheck / tests / build, image builds. Not run yet: nothing is pushed. |
+| Docs | `README.md`, `docs/RUNBOOK.md`, `docs/COSTS.md`, `docs/ROADMAP.md` | |
+
+**Verification:**
+- 348 Python tests pass; ruff, mypy and Terraform fmt / validate are clean.
+- Live site, Playwright (`--workers=1`): the smoke test (sign-in, filters, CSV export, profile, peers, model, data health) and the AI test (Ask the data from Snowflake, a brief with 13 of 15 sentences kept) pass. A wrong password and a missing token get 401; `/api/docs` is 404.
+- Timings: RDS created in 9 minutes; the first data load took 9 minutes (11.7 M provider-year rows); risk list 0.23–0.44 s once warm.
+
+**Found and fixed during M8:**
+1. `create schema if not exists` needs CREATE on the database even when the schema exists: migrations and the loader failed as the RDS roles. Both now check first (found by the local rehearsal, which also caught a commit I broke while fixing it).
+2. The worker's stale-job check ran outside its error handling: a database outage crashed it. It now backs off.
+3. Partway through the first apply, EC2 started refusing the `aws login` session (`AuthFailure`) while other services accepted it. Fixed by signing in again to the project's account, under the right Builder ID (the owner has more than one AWS sign-in). RUNBOOK explains it.
+4. RDS had never been used in the account: its service-linked role was created once (`AWSServiceRoleForRDS`).
+5. Three settings AWS stores differently made every plan show changes: CloudFront's minimum TLS version (fixed at TLSv1 with the default certificate), `rds.force_ssl` (pending-reboot), an empty Cloud Map health check (not stored, so the service would be replaced). API Gateway also requires `$context.requestId` in access logs.
+6. **The risk list took 8–25 s on RDS.** `order by rank asc nulls first` didn't match the rank indexes, so every request sorted 1.3 M rows from disk (the 1.1 GB table doesn't fit the instance's memory), and a fresh load had no visibility map for index-only counts. Fixed sort order plus `vacuum (analyze)` after each load: 0.23 s.
+7. The first Ask-the-data question after a start took 51 s while the worker loaded the embedding model on 0.25 vCPU. The worker now loads it at start.
+
+**Costs** (docs/COSTS.md): AWS usage before the app went up was $0.45 for December (all covered by credits; $0 before December). The app runs about $1.30/day while up and about $2/month while down. Snowflake: about 5.4 credits of the trial in total. Claude API: about $0.11 in total.
+
+**Known gaps** (docs/ROADMAP.md): the API Gateway endpoint is reachable directly (behind auth and throttling, without CloudFront's headers); CloudFront uses its default certificate (TLSv1 minimum); no WAF; Playwright isn't in CI; the worker image is 2.4 GB (PyTorch); the CI workflow hasn't run on GitHub.
+
+**Open for the owner:**
+1. Confirm deviations 18–24 (M7) and 25–30 (M8).
+2. **Take the app down around 2026-12-26** (`make app-down`, or ask Claude). Later, `make app-destroy` removes the remaining $2/month.
+3. **Snowflake trial (about 2027-01-28):** Ask the data and the monthly refresh need Snowflake. Before the 2027-02-12 run, either pay-as-you-go (about $1/month for the pipeline) or turn the schedule off (`pipeline_schedule_enabled = false`).
+4. GitHub: push or not. The CI workflow is ready but has never run.
+5. Merging: nothing is merged into `main`. Ask before merging.
+6. Before 2027-06-15 (Free plan end): copy `raw/` from the lake to local disk and record a demo for the README.
 
 ## Working with the owner
 
