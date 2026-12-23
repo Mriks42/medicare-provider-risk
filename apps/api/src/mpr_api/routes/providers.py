@@ -24,6 +24,8 @@ SORTS: dict[str, str] = {
     "specialty": "specialty",
     "state": "state",
 }
+NOT_NULL_SORTS = {"rank", "percentile"}
+
 LIST_COLUMNS = """
     npi, display_name, is_individual, entity_code, credentials, specialty, specialty_group, city,
     state, zip5, ruca_class, tier, rank, n_scored, percentile, prior_year_percentile, prior_year_tier,
@@ -47,11 +49,14 @@ def list_providers(
 ) -> dict[str, Any]:
     where, params = list_filters(state, specialty, tier, q, excluded)
     column = SORTS[sort]
-    nulls = "nulls last" if order == "desc" else "nulls first"
+    # rank and percentile are never null: keep Postgres's default null order, so the (rank) and
+    # (state|tier|specialty, rank) indexes give the first page without sorting 1.3M rows
+    # (asc nulls first made every list request a full scan). Other columns: missing values last.
+    order_by = f"{column} {order}" if column in NOT_NULL_SORTS else f"{column} {order} nulls last"
     total = fetch_one(f"select count(*) as n from serving.provider_risk {where}", params)
     rows = fetch_all(
         f"select {LIST_COLUMNS} from serving.provider_risk {where} "
-        f"order by {column} {order} {nulls}, rank asc, npi asc limit :limit offset :offset",
+        f"order by {order_by}, rank asc, npi asc limit :limit offset :offset",
         {**params, "limit": page_size, "offset": (page - 1) * page_size},
     )
     return {

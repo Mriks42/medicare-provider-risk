@@ -140,6 +140,30 @@ def test_risk_list_filters_sort_and_search(client: TestClient, auth: dict[str, s
     assert pays == sorted(pays, reverse=True)
 
 
+def test_risk_list_sort_keeps_the_rank_index_usable(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`order by rank asc nulls first` didn't match the (rank) and (state, rank) indexes, so every
+    list request sorted all 1.3M rows: 8-25 s on the small RDS instance (M8). rank and percentile
+    are never null and keep Postgres's default null order; other columns put missing values last."""
+    import mpr_api.routes.providers as providers
+
+    seen: list[str] = []
+    real = providers.fetch_all
+
+    def spy(query: str, *args: Any, **kwargs: Any) -> Any:
+        seen.append(query)
+        return real(query, *args, **kwargs)
+
+    monkeypatch.setattr(providers, "fetch_all", spy)
+    for params in ({"state": "IL"}, {"order": "desc"}, {"sort": "payment", "order": "desc"}):
+        assert client.get("/api/providers", params=params, headers=auth).status_code == 200
+    assert "order by rank asc, rank asc, npi asc" in seen[0]
+    assert "order by rank desc, rank asc, npi asc" in seen[1]
+    assert "order by total_payment_amount desc nulls last, rank asc" in seen[2]
+    assert not any("nulls first" in q for q in seen)
+
+
 def test_risk_list_refuses_unknown_sorts_and_huge_pages(
     client: TestClient, auth: dict[str, str]
 ) -> None:

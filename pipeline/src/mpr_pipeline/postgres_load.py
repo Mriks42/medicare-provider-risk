@@ -198,8 +198,11 @@ def load_table(
             "values (%s, %s, %s, %s, %s)",
             (export_id, name, rows, store.uri(key), round(time.monotonic() - started, 2)),
         )
-    with conn.cursor() as cur:  # statistics for the planner, outside the swap transaction
-        cur.execute(f"analyze {s}.{q(name)}")
+    with conn.cursor() as cur:  # outside the swap transaction (vacuum can't run inside one)
+        # vacuum sets the visibility map, so counts use index-only scans instead of reading the
+        # whole table (on a small RDS instance the 1.1 GB provider_risk doesn't fit in memory);
+        # analyze gives the planner statistics
+        cur.execute(f"vacuum (analyze) {s}.{q(name)}")
     return rows, round(time.monotonic() - started, 2)
 
 
