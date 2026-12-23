@@ -1,0 +1,96 @@
+# Guidance retrieval evaluation: 30 investigator-style questions, each with the OIG documents
+# that answer it (doc ids from raw/guidance_docs/<doc_id>/). A case is a hit at k when any of its
+# relevant documents is among the first k passages retrieved. Written from the document titles
+# and contents BEFORE any retrieval run, in the words an investigator would use (not the titles).
+# Several documents count where OIG covered the same scheme more than once.
+cases:
+  - id: g01
+    query: A lab is paying referring doctors a fee for each blood specimen they collect and send in.
+    relevant: [special-fraud-alerts-866, special-fraud-alerts-876, compliance-guidance-806]
+  - id: g02
+    query: Telehealth company pays clinicians to sign orders for braces and genetic tests for patients they never examined.
+    relevant: [root-1045]
+  - id: g03
+    query: Drug company pays physicians large honoraria to give talks at dinners, which may be disguised kickbacks.
+    relevant: [special-fraud-alerts-865]
+  - id: g04
+    query: Surgeons own the distributor that sells the spinal implants they use in their own operations.
+    relevant: [special-fraud-alerts-867, other-guidance-909]
+  - id: g05
+    query: Equipment supplier cold-calls Medicare beneficiaries to sell them wheelchairs and diabetic supplies.
+    relevant: [special-fraud-alerts-868, special-fraud-alerts-869, special-fraud-alerts-870]
+  - id: g06
+    query: Provider routinely writes off the patient's Part B coinsurance and deductible to attract business.
+    relevant: [special-fraud-alerts-876, other-guidance-905, other-guidance-906, other-guidance-901]
+  - id: g07
+    query: Doctor signs certificates of medical necessity for equipment without knowing whether the patient needs it.
+    relevant: [special-fraud-alerts-872, compliance-guidance-804]
+  - id: g08
+    query: Hospice gives a nursing home extra payments or free staff in exchange for referring its residents.
+    relevant: [special-fraud-alerts-873, compliance-guidance-803]
+  - id: g09
+    query: Home health agency pays physicians to certify patients as homebound and refer them.
+    relevant: [other-guidance-899, special-fraud-alerts-875, compliance-guidance-807]
+  - id: g10
+    query: Supplier rents a closet in the doctor's office at above market rent while the doctor refers patients to it.
+    relevant: [special-fraud-alerts-871]
+  - id: g11
+    query: What penalties apply when a clinic employs someone who is on the exclusion list and bills Medicare for their work?
+    relevant: [special-advisory-bulletins-881, the-effect-of-exclusion-from-participation-in-federal-health-care-programs, the-effect-of-exclusion-from-participation-in-federal-health-care-programs-2013, special-advisory-bulletins-891, special-advisory-bulletins-890]
+  - id: g12
+    query: Which factors does OIG weigh when deciding whether to exclude a provider under its permissive fraud authority 1128(b)(7)?
+    relevant: [exclusions-11247]
+  - id: g13
+    query: Can OIG exclude the owner or managing employee of a company that was convicted or excluded?
+    relevant: [other-guidance-358]
+  - id: g14
+    query: What are the seven fundamental elements of an effective compliance program?
+    relevant: [compliance-guidance-1135, compliance-guidance-801, compliance-guidance-798]
+  - id: g15
+    query: How should a small physician group audit its own coding and billing for errors?
+    relevant: [compliance-guidance-801]
+  - id: g16
+    query: Billing company submits claims for its clients with upcoded visit levels and unbundled codes.
+    relevant: [compliance-guidance-805]
+  - id: g17
+    query: Ambulance company bills non-emergency transports that were not medically necessary.
+    relevant: [compliance-guidance-800, other-guidance-917]
+  - id: g18
+    query: Insurance plan pays brokers and marketing agents bonuses to steer seniors into Medicare Advantage plans.
+    relevant: [special-fraud-alerts-10092, compliance-11464]
+  - id: g19
+    query: Manufacturer copay coupons for brand-name drugs used by Part D enrollees.
+    relevant: [special-advisory-bulletins-878]
+  - id: g20
+    query: Drug makers donate to a patient assistance charity that only covers their own drugs.
+    relevant: [special-advisory-bulletins-879, special-advisory-bulletins-880]
+  - id: g21
+    query: Is it allowed to give patients free gifts, and what is the nominal value limit?
+    relevant: [special-advisory-bulletins-886, special-advisory-bulletins-887]
+  - id: g22
+    query: A provider expands into a new service line by contracting with an existing supplier that does all the work, sharing profits from referrals.
+    relevant: [special-advisory-bulletins-885]
+  - id: g23
+    query: Hospital shares cost savings with surgeons who agree to use fewer supplies or services on patients.
+    relevant: [special-advisory-bulletins-895, special-advisory-bulletins-894, special-advisory-bulletins-892]
+  - id: g24
+    query: Physicians paid as medical directors for little real work, with pay that reflects how many patients they refer.
+    relevant: [other-guidance-903]
+  - id: g25
+    query: Laboratory gives doctors free computers and fax machines.
+    relevant: [other-guidance-924, other-guidance-921, other-guidance-923]
+  - id: g26
+    query: Nursing home compliance risks about quality of care, staffing levels and resident neglect.
+    relevant: [compliance-10038, compliance-guidance-793, compliance-guidance-794]
+  - id: g27
+    query: A physician lets a company bill Medicare under the physician's number and is liable for the false claims.
+    relevant: [oig-alerts-physicians-to-exercise-caution-when-reassigning-their-medicare-paymen]
+  - id: g28
+    query: Penalties for health IT companies that block the exchange of electronic health information.
+    relevant: [special-advisory-bulletins-10930, other-guidance-902]
+  - id: g29
+    query: Hospital buys a physician practice and pays for goodwill or the value of future referrals.
+    relevant: [other-guidance-925, other-guidance-926]
+  - id: g30
+    query: Consultants who promise providers they will increase Medicare reimbursement through aggressive billing advice.
+    relevant: [special-advisory-bulletins-888]

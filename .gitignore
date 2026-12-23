@@ -2,6 +2,8 @@
 # Data and model artifacts (local development only)
 # ---------------------------------------------------------------
 data/
+# ...except the AI evaluation sets, which are source, not data
+!ai/src/mpr_ai/eval/data/
 mlruns/
 mlartifacts/
 *.parquet

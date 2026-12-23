@@ -1,0 +1,319 @@
+# "Ask the data" evaluation: 50 questions with independently computed answers.
+#
+# reference_sql is written by hand against the underlying tables (SERVING, FEATURES, CLEAN), NOT
+# the AGENT views the agent queries, and runs as the pipeline role. Expected results are
+# recomputed from the data each time the eval runs (python -m mpr_ai.eval.run --part ask), so
+# they follow monthly refreshes; no expected values are committed.
+#
+# views:      AGENT views the question needs (all of them)        -> schema retrieval recall
+# views_any:  alternatives, any one suffices (e.g. a summary view or the detail view)
+# ordered:    row order is part of the answer (top-N, year series)
+#
+# Matching (mpr_ai.eval.compare): same number of rows; every reference column has a column in the
+# agent's result with the same values (numbers within 0.1% or 0.006, text case-insensitive),
+# in the same order when `ordered`. Extra columns in the agent's result are allowed.
+# No question returns a provider's identity next to a risk score.
+questions:
+  # --- risk list (latest scored year) ------------------------------------------------------
+  - id: q01
+    question: How many providers were scored in the latest year?
+    views: [providers]
+    reference_sql: select count(*) from MPR.SERVING.PROVIDER_RISK
+  - id: q02
+    question: How many providers are in the high risk tier?
+    views: [providers]
+    reference_sql: select count(*) from MPR.SERVING.PROVIDER_RISK where tier = 'high'
+  - id: q03
+    question: How many high-tier providers are in Texas?
+    views: [providers]
+    reference_sql: select count(*) from MPR.SERVING.PROVIDER_RISK where tier = 'high' and state = 'TX'
+  - id: q04
+    question: Which 5 states have the most high-tier providers? Give the state and the number.
+    views: [providers]
+    views_any: [providers, peer_groups]
+    ordered: true
+    reference_sql: |
+      select state, count(*) as n from MPR.SERVING.PROVIDER_RISK where tier = 'high'
+      group by state order by n desc, state limit 5
+  - id: q05
+    question: What percentage of Florida providers are in the high or elevated risk tier?
+    views: [providers]
+    reference_sql: |
+      select 100.0 * avg(iff(tier in ('high', 'elevated'), 1, 0))
+      from MPR.SERVING.PROVIDER_RISK where state = 'FL'
+  - id: q06
+    question: What are the specialties of the 10 highest-ranked providers, from rank 1 to rank 10?
+    views: [providers]
+    ordered: true
+    reference_sql: select specialty from MPR.SERVING.PROVIDER_RISK order by rank limit 10
+  - id: q07
+    question: How many high-tier providers are already on the OIG exclusion list?
+    views: [providers]
+    reference_sql: |
+      select count(*) from MPR.SERVING.PROVIDER_RISK where tier = 'high' and currently_excluded
+  - id: q08
+    question: Which specialty has the most providers in the high risk tier, and how many?
+    views: [providers]
+    views_any: [providers, peer_groups]
+    reference_sql: |
+      select specialty, count(*) as n from MPR.SERVING.PROVIDER_RISK where tier = 'high'
+      group by specialty order by n desc limit 1
+  - id: q09
+    question: How many rural providers are in the high risk tier?
+    views: [providers]
+    reference_sql: |
+      select count(*) from MPR.SERVING.PROVIDER_RISK where tier = 'high' and ruca_class = 'rural'
+  - id: q10
+    question: What is the average risk percentile of nurse practitioners in California?
+    views: [providers]
+    reference_sql: |
+      select avg(percentile) from MPR.SERVING.PROVIDER_RISK
+      where specialty = 'Nurse Practitioner' and state = 'CA'
+  - id: q11
+    question: How many providers are in the high tier this year but were in the low tier the year before?
+    views: [providers]
+    reference_sql: |
+      select count(*) from MPR.SERVING.PROVIDER_RISK where tier = 'high' and prior_year_tier = 'low'
+  - id: q12
+    question: What was the total Medicare payment to high-tier providers in the latest year, in dollars?
+    views: [providers]
+    reference_sql: |
+      select sum(total_payment_amount) from MPR.SERVING.PROVIDER_RISK where tier = 'high'
+  - id: q13
+    question: How many high-tier providers are organizations rather than individuals?
+    views: [providers]
+    reference_sql: |
+      select count(*) from MPR.SERVING.PROVIDER_RISK where tier = 'high' and not is_individual
+  - id: q14
+    question: What is the average risk percentile for each urban/rural class in the latest year? Ignore providers without a class.
+    views: [providers]
+    reference_sql: |
+      select ruca_class, avg(percentile) from MPR.SERVING.PROVIDER_RISK
+      where ruca_class is not null group by ruca_class
+  - id: q15
+    question: What percentage of all high-tier providers are in California?
+    views: [providers]
+    reference_sql: |
+      select 100.0 * avg(iff(state = 'CA', 1, 0)) from MPR.SERVING.PROVIDER_RISK where tier = 'high'
+  - id: q16
+    question: How many providers in Puerto Rico were scored, and how many of them are in the high tier?
+    views: [providers]
+    reference_sql: |
+      select count(*), sum(iff(tier = 'high', 1, 0)) from MPR.SERVING.PROVIDER_RISK where state = 'PR'
+  - id: q17
+    question: How many states or territories have at least one high-tier provider?
+    views: [providers]
+    reference_sql: |
+      select count(distinct state) from MPR.SERVING.PROVIDER_RISK where tier = 'high'
+
+  # --- billing history ---------------------------------------------------------------------
+  - id: q18
+    question: What was the total Medicare Part B payment across all providers in 2023?
+    views: []
+    views_any: [state_summary, specialty_summary, provider_billing]
+    reference_sql: |
+      select sum(payment_amount) from MPR.FEATURES.PROVIDER_YEAR_FEATURES where data_year = 2023
+  - id: q19
+    question: How many providers billed Medicare in each year from 2019 to 2024?
+    views: []
+    views_any: [provider_billing, state_summary, specialty_summary]
+    ordered: true
+    reference_sql: |
+      select data_year, count(*) from MPR.FEATURES.PROVIDER_YEAR_FEATURES
+      where data_year between 2019 and 2024 group by data_year order by data_year
+  - id: q20
+    question: Which 5 specialties had the highest total Medicare payment in 2024?
+    views: []
+    views_any: [specialty_summary, provider_billing]
+    ordered: true
+    reference_sql: |
+      select specialty, sum(payment_amount) as total from MPR.FEATURES.PROVIDER_YEAR_FEATURES
+      where data_year = 2024 and specialty is not null
+      group by specialty order by total desc limit 5
+  - id: q21
+    question: What was the total Medicare payment to cardiology providers in each year from 2020 to 2024?
+    views: []
+    views_any: [specialty_summary, provider_billing]
+    ordered: true
+    reference_sql: |
+      select data_year, sum(payment_amount) from MPR.FEATURES.PROVIDER_YEAR_FEATURES
+      where specialty = 'Cardiology' and data_year between 2020 and 2024
+      group by data_year order by data_year
+  - id: q22
+    question: In 2024, what was the average of internal medicine providers' payment per beneficiary?
+    views: [provider_billing]
+    reference_sql: |
+      select avg(pay_per_bene) from MPR.FEATURES.PROVIDER_YEAR_FEATURES
+      where specialty = 'Internal Medicine' and data_year = 2024
+  - id: q23
+    question: Which state had the highest total Medicare payment in 2022?
+    views: []
+    views_any: [state_summary, provider_billing]
+    reference_sql: |
+      select state from MPR.FEATURES.PROVIDER_YEAR_FEATURES where data_year = 2022 and state is not null
+      group by state order by sum(payment_amount) desc limit 1
+  - id: q24
+    question: How many providers in New York billed Medicare in 2024?
+    views: []
+    views_any: [state_summary, provider_billing, providers]
+    reference_sql: |
+      select count(*) from MPR.FEATURES.PROVIDER_YEAR_FEATURES where state = 'NY' and data_year = 2024
+  - id: q25
+    question: How many providers saw their Medicare payment fall by more than 80% from 2023 to 2024?
+    views: [provider_billing]
+    reference_sql: |
+      select count(*) from MPR.FEATURES.PROVIDER_YEAR_FEATURES
+      where data_year = 2024 and payment_yoy < -0.8
+  - id: q26
+    question: How many organizations, as opposed to individuals, billed Medicare in 2024?
+    views: []
+    views_any: [provider_billing, providers]
+    reference_sql: |
+      select count(*) from MPR.FEATURES.PROVIDER_YEAR_FEATURES where data_year = 2024 and not is_individual
+  - id: q27
+    question: What was the total number of services billed in Florida in 2021?
+    views: []
+    views_any: [state_summary, provider_billing]
+    reference_sql: |
+      select sum(services) from MPR.FEATURES.PROVIDER_YEAR_FEATURES where state = 'FL' and data_year = 2021
+  - id: q28
+    question: What was the Medicare payment in each year from 2019 to 2024 of the provider ranked first on the current risk list?
+    views: [providers, provider_billing]
+    ordered: true
+    reference_sql: |
+      select f.data_year, f.payment_amount from MPR.FEATURES.PROVIDER_YEAR_FEATURES f
+      join MPR.SERVING.PROVIDER_RISK r on r.npi = f.npi
+      where r.rank = 1 and f.data_year between 2019 and 2024 order by f.data_year
+  - id: q29
+    question: For the 3 highest-ranked providers on the risk list, what was each one's Medicare payment in 2023? Give the risk rank and the payment.
+    views: [providers, provider_billing]
+    ordered: true
+    reference_sql: |
+      select r.rank, f.payment_amount from MPR.SERVING.PROVIDER_RISK r
+      join MPR.FEATURES.PROVIDER_YEAR_FEATURES f on f.npi = r.npi and f.data_year = 2023
+      where r.rank <= 3 order by r.rank
+  - id: q30
+    question: In the latest year, how many providers had a payment per beneficiary z-score above 3 compared with their specialty in their state?
+    views: [provider_billing]
+    reference_sql: |
+      select count(*) from MPR.FEATURES.PROVIDER_YEAR_FEATURES
+      where data_year = (select max(data_year) from MPR.FEATURES.PROVIDER_YEAR_FEATURES)
+        and pay_per_bene_z_spec_state > 3
+  - id: q31
+    question: What was the average Medicare payment per provider in Alaska in 2024?
+    views: []
+    views_any: [state_summary, provider_billing]
+    reference_sql: |
+      select avg(payment_amount) from MPR.FEATURES.PROVIDER_YEAR_FEATURES where state = 'AK' and data_year = 2024
+  - id: q32
+    question: How many family practice providers billed Medicare in 2018?
+    views: []
+    views_any: [specialty_summary, provider_billing]
+    reference_sql: |
+      select count(*) from MPR.FEATURES.PROVIDER_YEAR_FEATURES where specialty = 'Family Practice' and data_year = 2018
+
+  # --- risk history ------------------------------------------------------------------------
+  - id: q33
+    question: How many providers were in the high risk tier in 2023 according to the risk history?
+    views: [provider_risk_history]
+    reference_sql: select count(*) from MPR.SERVING.PROVIDER_SCORES where data_year = 2023 and tier = 'high'
+  - id: q34
+    question: Of the providers in the high tier in 2022, how many were still in the high tier in 2023?
+    views: [provider_risk_history]
+    reference_sql: |
+      select count(*) from MPR.SERVING.PROVIDER_SCORES a join MPR.SERVING.PROVIDER_SCORES b
+        on b.npi = a.npi and b.model_version = a.model_version
+      where a.data_year = 2022 and a.tier = 'high' and b.data_year = 2023 and b.tier = 'high'
+  - id: q35
+    question: How many providers were in the high tier in every scored year from 2022 to 2024?
+    views: [provider_risk_history]
+    reference_sql: |
+      select count(*) from (
+        select npi from MPR.SERVING.PROVIDER_SCORES where data_year between 2022 and 2024
+        group by npi having count(distinct data_year) = 3 and min(iff(tier = 'high', 1, 0)) = 1)
+
+  # --- exclusions --------------------------------------------------------------------------
+  - id: q36
+    question: How many LEIE exclusions took effect in 2023?
+    views: [exclusions]
+    reference_sql: select count(*) from MPR.CLEAN.LEIE_EXCLUSIONS where excl_year = 2023
+  - id: q37
+    question: How many fraud-related exclusions took effect in 2024?
+    views: [exclusions]
+    reference_sql: select count(*) from MPR.CLEAN.LEIE_EXCLUSIONS where excl_year = 2024 and fraud_related
+  - id: q38
+    question: Which 5 states have the most current exclusions?
+    views: [exclusions]
+    ordered: true
+    reference_sql: |
+      select state, count(*) as n from MPR.CLEAN.LEIE_EXCLUSIONS where listing_status = 'current'
+      group by state order by n desc, state limit 5
+  - id: q39
+    question: How many exclusions are marked as reinstated?
+    views: [exclusions]
+    reference_sql: select count(*) from MPR.CLEAN.LEIE_EXCLUSIONS where listing_status = 'reinstated'
+  - id: q40
+    question: What is the most common exclusion type among current exclusions, and how many are there?
+    views: [exclusions]
+    reference_sql: |
+      select excl_type, count(*) as n from MPR.CLEAN.LEIE_EXCLUSIONS where listing_status = 'current'
+      group by excl_type order by n desc limit 1
+  - id: q41
+    question: How many exclusion types count as fraud-related?
+    views: [exclusion_types]
+    reference_sql: select count(*) from MPR.CLEAN.EXCLUSION_TYPES where fraud_related
+  - id: q42
+    question: What does exclusion type 1128b4 mean?
+    views: [exclusion_types]
+    views_any: [exclusion_types, exclusions]
+    reference_sql: select description from MPR.CLEAN.EXCLUSION_TYPES where excl_type = '1128b4'
+  - id: q43
+    question: How many current exclusions list an NPI?
+    views: [exclusions]
+    reference_sql: |
+      select count(*) from MPR.CLEAN.LEIE_EXCLUSIONS where listing_status = 'current' and npi is not null
+  - id: q44
+    question: How many fraud-related exclusions took effect in each year from 2019 to 2024?
+    views: [exclusions]
+    ordered: true
+    reference_sql: |
+      select excl_year, count(*) from MPR.CLEAN.LEIE_EXCLUSIONS
+      where fraud_related and excl_year between 2019 and 2024 group by excl_year order by excl_year
+  - id: q45
+    question: How many individuals, not organizations, in Ohio are currently excluded?
+    views: [exclusions]
+    reference_sql: |
+      select count(*) from MPR.CLEAN.LEIE_EXCLUSIONS
+      where listing_status = 'current' and state = 'OH' and is_individual
+
+  # --- peer groups -------------------------------------------------------------------------
+  - id: q46
+    question: How many internal medicine providers are there in Texas in the latest scored year?
+    views: []
+    views_any: [peer_groups, providers]
+    reference_sql: |
+      select count(*) from MPR.SERVING.PROVIDER_RISK where specialty = 'Internal Medicine' and state = 'TX'
+  - id: q47
+    question: What is the 99th percentile of payment per beneficiary for cardiology nationally in the latest year?
+    views: [peer_groups]
+    reference_sql: |
+      select pay_per_bene_p99 from MPR.SERVING.PEER_GROUPS where specialty = 'Cardiology' and state = 'ALL'
+  - id: q48
+    question: Among specialties with at least 100 providers nationally, which has the highest median payment per service in the latest year?
+    views: [peer_groups]
+    reference_sql: |
+      select specialty from MPR.SERVING.PEER_GROUPS where state = 'ALL' and providers >= 100
+      order by pay_per_service_p50 desc limit 1
+
+  # --- live check --------------------------------------------------------------------------
+  - id: q49
+    question: In the retrospective live check, how many fraud-related newly excluded providers had been in the model's top 1%, summed over all months?
+    views: [live_check]
+    reference_sql: |
+      select sum(in_top_1pct) from MPR.SERVING.LIVE_CHECK where check_kind = 'retrospective'
+  - id: q50
+    question: Which LEIE month had the most fraud-related new exclusions in the retrospective live check?
+    views: [live_check]
+    reference_sql: |
+      select leie_month from MPR.SERVING.LIVE_CHECK where check_kind = 'retrospective'
+      order by fraud_related desc limit 1
