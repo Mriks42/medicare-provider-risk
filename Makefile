@@ -34,7 +34,7 @@ DBT := cd dbt && uv run dbt
 	score monitor export monthly guidance ai-eval mlflow-push pg-up pg-down pg-load pg-psql \
 	stack-up stack-down dagster-ui db-migrate create-user api-dev worker-dev web-dev web-test e2e \
 	pipeline-image pipeline-push pipeline-run-local pipeline-run-aws pipeline-logs \
-	app-images app-push app-secrets app-bootstrap app-load app-user app-init app-restart web-deploy deploy app-status
+	app-images app-push app-secrets app-bootstrap app-load app-user app-password app-init app-restart app-destroy app-install web-deploy deploy app-status
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -202,8 +202,8 @@ pipeline-push: pipeline-image ## Push the image to ECR as mpr-dev/pipeline:<comm
 pipeline-run-local: ## Run the image locally against Snowflake + the lake (JOB=monthly_job)
 	infra/scripts/run-pipeline-container.sh $(LOCAL_IMAGE) $(or $(JOB),monthly_job)
 
-pipeline-run-aws: ## Start the pipeline task in AWS now (the same task EventBridge starts monthly)
-	infra/scripts/run-pipeline-task.sh
+pipeline-run-aws: ## Start the pipeline task in AWS now (JOB=monthly_job by default, the task EventBridge starts)
+	infra/scripts/run-pipeline-task.sh $(JOB)
 
 pipeline-logs: ## Follow the pipeline task logs in CloudWatch
 	AWS_PROFILE=$(TF_AWS_PROFILE) aws logs tail /ecs/mpr-$(TF_ENV)/pipeline --follow --region $(AWS_REGION)
@@ -265,10 +265,12 @@ app-push: app-images ## Push the three images to ECR and record their tags
 	infra/scripts/push-image.sh $(LOCAL_IMAGE) pipeline $(IMAGE_TAG)
 	$(DEPLOY_VARS) app_image_tag=$(IMAGE_TAG) pipeline_image_tag=$(IMAGE_TAG)
 
-app-secrets: ## Fill the app's secrets in Secrets Manager from .env (never printed)
-	uv run python infra/scripts/app_secrets.py
+app-secrets: ## Fill the app's secrets in Secrets Manager from .env (never printed; ROTATE=jwt|db)
+	uv run python infra/scripts/app_secrets.py $(if $(ROTATE),--rotate $(ROTATE))
 
 app-up: ## Bring the app up: restores the newest DB snapshot, plans, asks, applies (hourly-billed)
+	@! $(DEPLOY_VARS) --show | grep -qx "app_installed = false" || \
+	  { echo "The app was removed (make app-destroy). First: make app-push, then make app-install."; exit 1; }
 	@snap=$$(infra/scripts/latest-db-snapshot.sh); \
 	  echo "database: $${snap:-new and empty (afterwards: make app-init)}"; \
 	  $(TFA) -chdir=$(TF_DIR) plan -out=tfplan -var app_enabled=true -var db_snapshot_identifier=$$snap && \
@@ -284,6 +286,23 @@ app-down: ## Take the app down (final DB snapshot first); CloudFront, the web bu
 	$(TFA) -chdir=$(TF_DIR) apply tfplan
 	$(DEPLOY_VARS) app_enabled=false
 
+app-destroy: ## Remove what app-down keeps (secrets, roles, DB snapshots, app images): the app then costs $0
+	@! $(DEPLOY_VARS) --show | grep -qx "app_enabled = true" || { echo "The app is up: make app-down first."; exit 1; }
+	$(TFA) -chdir=$(TF_DIR) plan -out=tfplan -var app_enabled=false -var app_installed=false
+	@echo "Also removed afterwards: database snapshots [$$(infra/scripts/latest-db-snapshot.sh --all | tr '\n' ' ')] and the api and worker images in ECR."
+	$(call CONFIRM,Apply this plan and remove those? Accounts, job history and AI logs are gone for good.)
+	$(TFA) -chdir=$(TF_DIR) apply tfplan
+	$(DEPLOY_VARS) app_installed=false app_image_tag= db_snapshot_identifier=
+	infra/scripts/app-remove-leftovers.sh
+	@echo "Removed. CloudFront and the empty web bucket stay (free). To come back: make app-push app-install app-up app-init web-deploy"
+
+app-install: ## After app-destroy: put back the app's secrets and roles (about $1.20/month), then fill the secrets
+	$(TFA) -chdir=$(TF_DIR) plan -out=tfplan -var app_installed=true -var app_enabled=false
+	$(call CONFIRM,Apply this plan? Secrets and roles only; nothing hourly-billed.)
+	$(TFA) -chdir=$(TF_DIR) apply tfplan
+	$(DEPLOY_VARS) app_installed=true
+	uv run python infra/scripts/app_secrets.py
+
 app-bootstrap: ## One-off task: database roles, schemas and extensions (new database only)
 	infra/scripts/run-app-task.sh bootstrap
 
@@ -292,6 +311,9 @@ app-load: ## One-off task: load the latest serving export from S3 into RDS (no S
 
 app-user: ## One-off task: create the demo account from .env DEMO_USER_* (skipped if it exists)
 	infra/scripts/run-app-task.sh user
+
+app-password: ## One-off task: set the demo account's password to DEMO_USER_PASSWORD (after app-secrets)
+	infra/scripts/run-app-task.sh password
 
 app-init: app-bootstrap app-load app-user app-restart ## First start on a new, empty database
 

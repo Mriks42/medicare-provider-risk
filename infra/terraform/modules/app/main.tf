@@ -4,7 +4,7 @@
 # The API runs as an ECS Fargate service behind an API Gateway HTTP API (VPC Link + Cloud Map),
 # with no load balancer and no NAT.
 #
-#   always on (free or a few cents; kept through app-down):
+#   kept through app-down (free or a few cents; var.installed = false removes them, make app-destroy):
 #   - Secrets Manager containers (values are set from the laptop with `make app-secrets`, never
 #     by Terraform, so they are not in the state):
 #       <prefix>/app/config      JSON: jwt_secret, demo_user_email, demo_user_password
@@ -61,19 +61,50 @@ locals {
 # ---------------------------------------------------------------------------
 # Secrets (containers only; values from `make app-secrets`)
 # ---------------------------------------------------------------------------
+# recovery_window_in_days = 0: after make app-destroy the names can be created again at once;
+# every value comes back from .env (make app-secrets) or is generated anew.
 resource "aws_secretsmanager_secret" "app_config" {
-  name        = "${var.name_prefix}/app/config"
-  description = "API settings: jwt_secret; demo_user_email and demo_user_password for the bootstrap"
+  count                   = var.installed ? 1 : 0
+  name                    = "${var.name_prefix}/app/config"
+  description             = "API settings: jwt_secret; demo_user_email and demo_user_password for the bootstrap"
+  recovery_window_in_days = 0
 }
 
 resource "aws_secretsmanager_secret" "anthropic" {
-  name        = "${var.name_prefix}/app/anthropic"
-  description = "Claude API key for the worker (empty: AI features off)"
+  count                   = var.installed ? 1 : 0
+  name                    = "${var.name_prefix}/app/anthropic"
+  description             = "Claude API key for the worker (empty: AI features off)"
+  recovery_window_in_days = 0
 }
 
 resource "aws_secretsmanager_secret" "db_passwords" {
-  name        = "${var.name_prefix}/db/passwords"
-  description = "Passwords of the database roles mpr_app (API, worker) and mpr_loader (pipeline)"
+  count                   = var.installed ? 1 : 0
+  name                    = "${var.name_prefix}/db/passwords"
+  description             = "Passwords of the database roles mpr_app (API, worker) and mpr_loader (pipeline)"
+  recovery_window_in_days = 0
+}
+
+moved {
+  from = aws_secretsmanager_secret.app_config
+  to   = aws_secretsmanager_secret.app_config[0]
+}
+
+moved {
+  from = aws_secretsmanager_secret.anthropic
+  to   = aws_secretsmanager_secret.anthropic[0]
+}
+
+moved {
+  from = aws_secretsmanager_secret.db_passwords
+  to   = aws_secretsmanager_secret.db_passwords[0]
+}
+
+locals {
+  secret_arn = {
+    app_config   = try(aws_secretsmanager_secret.app_config[0].arn, "")
+    anthropic    = try(aws_secretsmanager_secret.anthropic[0].arn, "")
+    db_passwords = try(aws_secretsmanager_secret.db_passwords[0].arn, "")
+  }
 }
 
 # ---------------------------------------------------------------------------
@@ -111,14 +142,14 @@ locals {
     api = {
       repo    = var.ecr_repository_arns["api"]
       logs    = [aws_cloudwatch_log_group.this["api"].arn]
-      secrets = [aws_secretsmanager_secret.app_config.arn, aws_secretsmanager_secret.db_passwords.arn]
+      secrets = [local.secret_arn.app_config, local.secret_arn.db_passwords]
     }
     worker = {
       repo = var.ecr_repository_arns["worker"]
       logs = [aws_cloudwatch_log_group.this["worker"].arn]
       secrets = [
-        aws_secretsmanager_secret.anthropic.arn,
-        aws_secretsmanager_secret.db_passwords.arn,
+        local.secret_arn.anthropic,
+        local.secret_arn.db_passwords,
         var.snowflake_agent_key_secret_arn,
       ]
     }
@@ -126,8 +157,8 @@ locals {
       repo = var.ecr_repository_arns["api"]
       logs = [aws_cloudwatch_log_group.this["bootstrap"].arn]
       secrets = compact([
-        aws_secretsmanager_secret.app_config.arn,
-        aws_secretsmanager_secret.db_passwords.arn,
+        local.secret_arn.app_config,
+        local.secret_arn.db_passwords,
         var.db_master_secret_arn,
       ])
     }
@@ -135,14 +166,14 @@ locals {
 }
 
 resource "aws_iam_role" "execution" {
-  for_each           = local.execution
+  for_each           = var.installed ? local.execution : {}
   name               = "${var.name_prefix}-${each.key}-execution"
   description        = "ECS agent for the ${each.key} task: pull its image, write its logs, inject its secrets."
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_trust.json
 }
 
 data "aws_iam_policy_document" "execution" {
-  for_each = local.execution
+  for_each = var.installed ? local.execution : {}
 
   statement {
     sid       = "EcrAuth"
@@ -170,7 +201,7 @@ data "aws_iam_policy_document" "execution" {
 }
 
 resource "aws_iam_role_policy" "execution" {
-  for_each = local.execution
+  for_each = var.installed ? local.execution : {}
   name     = "${each.key}-execution"
   role     = aws_iam_role.execution[each.key].id
   policy   = data.aws_iam_policy_document.execution[each.key].json
@@ -225,7 +256,9 @@ resource "aws_service_discovery_service" "api" {
     }
   }
 
-  health_check_custom_config {}
+  # No health_check_custom_config: AWS does not store an empty one, so declaring it made every plan
+  # replace the service (and with it the ECS registration and the API Gateway integration).
+  # Cloud Map returns every registered task; ECS deregisters a task when it stops.
 }
 
 # ---------------------------------------------------------------------------
@@ -274,8 +307,8 @@ resource "aws_ecs_task_definition" "api" {
         { name = "API_DOCS", value = "false" },
       ])
       secrets = [
-        { name = "POSTGRES_PASSWORD", valueFrom = "${aws_secretsmanager_secret.db_passwords.arn}:app::" },
-        { name = "JWT_SECRET", valueFrom = "${aws_secretsmanager_secret.app_config.arn}:jwt_secret::" },
+        { name = "POSTGRES_PASSWORD", valueFrom = "${local.secret_arn.db_passwords}:app::" },
+        { name = "JWT_SECRET", valueFrom = "${local.secret_arn.app_config}:jwt_secret::" },
       ]
       healthCheck = {
         command     = ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)\""]
@@ -319,8 +352,8 @@ resource "aws_ecs_task_definition" "worker" {
         { name = "SNOWFLAKE_DATABASE", value = "MPR" },
       ])
       secrets = [
-        { name = "POSTGRES_PASSWORD", valueFrom = "${aws_secretsmanager_secret.db_passwords.arn}:app::" },
-        { name = "ANTHROPIC_API_KEY", valueFrom = aws_secretsmanager_secret.anthropic.arn },
+        { name = "POSTGRES_PASSWORD", valueFrom = "${local.secret_arn.db_passwords}:app::" },
+        { name = "ANTHROPIC_API_KEY", valueFrom = local.secret_arn.anthropic },
         { name = "SNOWFLAKE_AGENT_PRIVATE_KEY", valueFrom = var.snowflake_agent_key_secret_arn },
       ]
       logConfiguration = local.log_config["worker"]
@@ -356,11 +389,11 @@ resource "aws_ecs_task_definition" "bootstrap" {
       secrets = [
         { name = "MASTER_DB_USER", valueFrom = "${var.db_master_secret_arn}:username::" },
         { name = "MASTER_DB_PASSWORD", valueFrom = "${var.db_master_secret_arn}:password::" },
-        { name = "APP_DB_PASSWORD", valueFrom = "${aws_secretsmanager_secret.db_passwords.arn}:app::" },
-        { name = "LOADER_DB_PASSWORD", valueFrom = "${aws_secretsmanager_secret.db_passwords.arn}:loader::" },
-        { name = "POSTGRES_PASSWORD", valueFrom = "${aws_secretsmanager_secret.db_passwords.arn}:app::" },
-        { name = "JWT_SECRET", valueFrom = "${aws_secretsmanager_secret.app_config.arn}:jwt_secret::" },
-        { name = "MPR_USER_PASSWORD", valueFrom = "${aws_secretsmanager_secret.app_config.arn}:demo_user_password::" },
+        { name = "APP_DB_PASSWORD", valueFrom = "${local.secret_arn.db_passwords}:app::" },
+        { name = "LOADER_DB_PASSWORD", valueFrom = "${local.secret_arn.db_passwords}:loader::" },
+        { name = "POSTGRES_PASSWORD", valueFrom = "${local.secret_arn.db_passwords}:app::" },
+        { name = "JWT_SECRET", valueFrom = "${local.secret_arn.app_config}:jwt_secret::" },
+        { name = "MPR_USER_PASSWORD", valueFrom = "${local.secret_arn.app_config}:demo_user_password::" },
       ]
       logConfiguration = local.log_config["bootstrap"]
     }
@@ -494,6 +527,7 @@ resource "aws_apigatewayv2_stage" "default" {
     destination_arn = aws_cloudwatch_log_group.api_access[0].arn
     # no query strings (they can hold search terms) and no request bodies
     format = jsonencode({
+      request  = "$context.requestId" # API Gateway requires a request id in the format
       time     = "$context.requestTime"
       method   = "$context.httpMethod"
       route    = "$context.routeKey"

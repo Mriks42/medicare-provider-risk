@@ -17,7 +17,13 @@ PATH = (
     Path(__file__).resolve().parents[1]
     / "terraform" / "environments" / os.environ.get("TF_ENV", "dev") / "deploy.auto.tfvars"
 )  # fmt: skip
-KEYS = {"app_enabled", "app_image_tag", "pipeline_image_tag", "db_snapshot_identifier"}
+KEYS = {
+    "app_enabled",
+    "app_installed",
+    "app_image_tag",
+    "pipeline_image_tag",
+    "db_snapshot_identifier",
+}
 LINE = re.compile(r'^(\w+)\s*=\s*"?([^"]*)"?\s*$')
 
 
@@ -31,7 +37,7 @@ def read() -> dict[str, str]:
 
 def write(values: dict[str, str]) -> None:
     lines = [
-        "# Written by infra/scripts/deploy_vars.py (make app-push / app-up / app-down). Git-ignored."
+        "# Written by infra/scripts/deploy_vars.py (make app-push / app-up / app-down / app-destroy). Git-ignored."
     ]
     width = max((len(k) for k in values), default=0)  # aligned like `terraform fmt`
     for k in sorted(values):

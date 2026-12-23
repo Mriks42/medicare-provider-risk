@@ -131,3 +131,9 @@ variable "log_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "installed" {
+  description = "Whether the parts kept through app-down exist (secrets, execution roles). false: make app-destroy, nothing of the app costs money. Must be true while enabled."
+  type        = bool
+  default     = true
+}

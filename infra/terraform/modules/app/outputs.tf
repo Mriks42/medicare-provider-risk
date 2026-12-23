@@ -20,16 +20,16 @@ output "worker_log_group_name" {
 
 output "secret_names" {
   description = "Secrets to fill with `make app-secrets` (names only)."
-  value = {
-    app_config   = aws_secretsmanager_secret.app_config.name
-    anthropic    = aws_secretsmanager_secret.anthropic.name
-    db_passwords = aws_secretsmanager_secret.db_passwords.name
-  }
+  value = var.installed ? {
+    app_config   = aws_secretsmanager_secret.app_config[0].name
+    anthropic    = aws_secretsmanager_secret.anthropic[0].name
+    db_passwords = aws_secretsmanager_secret.db_passwords[0].name
+  } : {}
 }
 
 output "db_passwords_secret_arn" {
-  description = "ARN of the database passwords secret (the pipeline reads the loader password)."
-  value       = aws_secretsmanager_secret.db_passwords.arn
+  description = "ARN of the database passwords secret (the pipeline reads the loader password). Empty when not installed."
+  value       = local.secret_arn.db_passwords
 }
 
 output "bootstrap_task_definition_arn" {

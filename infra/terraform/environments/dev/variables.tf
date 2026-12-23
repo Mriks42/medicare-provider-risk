@@ -34,6 +34,17 @@ variable "app_enabled" {
   default     = false
 }
 
+variable "app_installed" {
+  description = "Whether the app's always-kept parts (secrets, execution roles) exist. make app-destroy sets false; make app-up sets true again."
+  type        = bool
+  default     = true
+
+  validation {
+    condition     = var.app_installed || !var.app_enabled
+    error_message = "app_enabled needs app_installed."
+  }
+}
+
 variable "budget_limit_usd" {
   description = "Monthly AWS cost budget in USD."
   type        = number

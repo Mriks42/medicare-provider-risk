@@ -8,10 +8,15 @@
 
 Values come from the laptop and go straight to Secrets Manager, so they are never in code,
 images, Terraform state or logs. Re-running changes only what differs; generated values are kept.
+
+    --rotate jwt   new JWT signing key (then `make app-restart`: everyone signs in again)
+    --rotate db    new passwords for mpr_app and mpr_loader (then `make app-bootstrap` sets them
+                   on the database, and `make app-restart`)
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import secrets
@@ -66,6 +71,9 @@ def put(client, name: str, value: str, old: str | None) -> None:  # type: ignore
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Fill the app's secrets from .env")
+    parser.add_argument("--rotate", choices=["jwt", "db"], action="append", default=[])
+    rotate = set(parser.parse_args().rotate)
     env = dotenv(ROOT / ".env")
     missing = [k for k in ("DEMO_USER_EMAIL", "DEMO_USER_PASSWORD") if not env.get(k)]
     if missing:
@@ -83,7 +91,8 @@ def main() -> None:
 
     old = current(client, names["app_config"])
     cfg = json.loads(old) if old else {}
-    cfg.setdefault("jwt_secret", secrets.token_hex(32))
+    if "jwt" in rotate or "jwt_secret" not in cfg:
+        cfg["jwt_secret"] = secrets.token_hex(32)
     cfg["demo_user_email"] = env["DEMO_USER_EMAIL"]
     cfg["demo_user_password"] = env["DEMO_USER_PASSWORD"]
     put(client, names["app_config"], json.dumps(cfg, sort_keys=True), old)
@@ -95,9 +104,17 @@ def main() -> None:
 
     old = current(client, names["db_passwords"])
     db = json.loads(old) if old else {}
-    db.setdefault("app", secrets.token_urlsafe(32))
-    db.setdefault("loader", secrets.token_urlsafe(32))
+    for role in ("app", "loader"):
+        if "db" in rotate or role not in db:
+            db[role] = secrets.token_urlsafe(32)
     put(client, names["db_passwords"], json.dumps(db, sort_keys=True), old)
+
+    if "jwt" in rotate:
+        print("next: make app-restart (everyone signs in again)")
+    if "db" in rotate:
+        print(
+            "next: make app-bootstrap (sets the new passwords on the database), then make app-restart"
+        )
 
 
 if __name__ == "__main__":

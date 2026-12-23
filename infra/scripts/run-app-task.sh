@@ -5,12 +5,15 @@
 #                                             master user; once per new database, idempotent)
 #   infra/scripts/run-app-task.sh user        the demo account from .env DEMO_USER_EMAIL (password
 #                                             from Secrets Manager); skipped if it exists
+#   infra/scripts/run-app-task.sh password    set the demo account's password to the one in
+#                                             Secrets Manager (after DEMO_USER_PASSWORD changed in .env
+#                                             and `make app-secrets`)
 #   infra/scripts/run-app-task.sh load        the latest serving export from S3 into RDS
 #                                             (pipeline image, no Snowflake; about 5-10 minutes)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-kind="${1:?usage: $0 bootstrap|user|load}"
+kind="${1:?usage: $0 bootstrap|user|password|load}"
 profile="${TF_AWS_PROFILE:-mpr}"
 region="${AWS_REGION:-us-east-2}"
 env_dir="infra/terraform/environments/${TF_ENV:-dev}"
@@ -30,13 +33,17 @@ case "$kind" in
     command='["python", "-m", "mpr_api.cli", "bootstrap-db"]'
     log_group="/ecs/mpr-${TF_ENV:-dev}/bootstrap"
     ;;
-  user)
+  user|password)
     email="$(grep -E '^DEMO_USER_EMAIL=' .env | cut -d= -f2- | tr -d '"'"'"' ')"
     [ -n "$email" ] || { echo "set DEMO_USER_EMAIL in .env"; exit 1; }
     taskdef="$(get "$app" "['bootstrap_task_definition']")"
     sg="$(get "$app" "['security_groups']['api']")"
     container="bootstrap"
-    command="[\"python\", \"-m\", \"mpr_api.cli\", \"create-user\", \"--email\", \"$email\", \"--name\", \"Demo Investigator\", \"--if-missing\"]"
+    if [ "$kind" = user ]; then
+      command="[\"python\", \"-m\", \"mpr_api.cli\", \"create-user\", \"--email\", \"$email\", \"--name\", \"Demo Investigator\", \"--if-missing\"]"
+    else  # the password comes from the task's MPR_USER_PASSWORD secret, never the command line
+      command="[\"python\", \"-m\", \"mpr_api.cli\", \"set-password\", \"--email\", \"$email\"]"
+    fi
     log_group="/ecs/mpr-${TF_ENV:-dev}/bootstrap"
     ;;
   load)

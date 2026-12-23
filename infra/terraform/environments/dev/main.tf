@@ -80,6 +80,7 @@ module "app" {
 
   name_prefix = local.name_prefix
   enabled     = var.app_enabled
+  installed   = var.app_installed
   image_tag   = var.app_image_tag
 
   ecr_repository_urls = module.storage.ecr_repository_urls
