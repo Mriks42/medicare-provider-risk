@@ -16,7 +16,7 @@ Last updated: 2026-12-22. All milestones M0–M8 are done and approved; the app 
 | M7: AI features (RAG, Ask the data, briefs) + evaluation | Done; owner said go for M8 (2026-12-21) | `m7-ai`, which contains M6 |
 | M8: deploy to AWS, CI, README / RUNBOOK / COSTS / ROADMAP | **Done; approved by the owner with deviations 18–30 (2026-12-22). App live until about 2026-12-26** | `m8-deploy`, which contains M7 |
 
-Branches are local only. Nothing is pushed: the owner's rule is "don't push". Nothing has been merged to `main` yet either; ask the owner before merging.
+On 2026-12-22 the owner had `main` published: it was fast-forwarded to `m8-deploy` and pushed to the public GitHub repository, after AWS account numbers and personal sign-in notes were removed from every commit (so commit ids changed; ECR image tags from before are still valid but no longer match a commit). The milestone branches stay local. Push only when the owner asks, and never rewrite `main`'s history again.
 
 ## What exists right now
 
@@ -636,7 +636,7 @@ Branch `m8-deploy` (from `m7-ai`). The owner approved the plan and the cost (abo
 | Alarms | `modules/monitoring` | API 5xx (≥ 5 in 5 minutes) and worker errors → the SNS email (subscription confirmed). |
 | Database roles | `mpr_api.cli bootstrap-db` | `mpr_app` (API and worker: owns `app`, reads `serving`) and `mpr_loader` (pipeline: owns `serving`). The RDS master user is used only by the one-off bootstrap task. Rehearsed first on a scratch local database with a non-superuser master. |
 | Deploy tooling | `Makefile`, `infra/scripts/` | `app-push`, `app-up`, `app-down`, `app-init`, `deploy`, `web-deploy`, `app-destroy`, `app-install`, `app-secrets` (`ROTATE=jwt\|db`), `app-password`, `app-status`. Plans are shown and confirmed before applying; deployed state is recorded only after a successful apply. |
-| CI | `.github/workflows/ci.yml` | Lint, tests with a pgvector service, dbt on fixtures, Terraform fmt and validate, web typecheck / tests / build, image builds. Not run yet: nothing is pushed. |
+| CI | `.github/workflows/ci.yml` | Lint, tests with a pgvector service, dbt on fixtures, Terraform fmt and validate, web typecheck / tests / build, image builds. Runs on GitHub for every push to `main` and every pull request. The first run (2026-12-22) found the AI evaluation sets missing from the repository (a `data/` ignore rule); with them committed, all six jobs pass. |
 | Docs | `README.md`, `docs/RUNBOOK.md`, `docs/COSTS.md`, `docs/ROADMAP.md` | |
 
 **Verification:**
@@ -655,14 +655,14 @@ Branch `m8-deploy` (from `m7-ai`). The owner approved the plan and the cost (abo
 
 **Costs** (docs/COSTS.md): AWS usage before the app went up was $0.45 for December (all covered by credits; $0 before December). The app runs about $1.30/day while up and about $2/month while down. Snowflake: about 5.4 credits of the trial in total. Claude API: about $0.11 in total.
 
-**Known gaps** (docs/ROADMAP.md): the API Gateway endpoint is reachable directly (behind auth and throttling, without CloudFront's headers); CloudFront uses its default certificate (TLSv1 minimum); no WAF; Playwright isn't in CI; the worker image is 2.4 GB (PyTorch); the CI workflow hasn't run on GitHub.
+**Known gaps** (docs/ROADMAP.md): the API Gateway endpoint is reachable directly (behind auth and throttling, without CloudFront's headers); CloudFront uses its default certificate (TLSv1 minimum); no WAF; Playwright isn't in CI; the worker image is 2.4 GB (PyTorch).
 
 **Open for the owner:**
 1. ~~Confirm deviations 18–24 (M7) and 25–30 (M8)~~: approved 2026-12-22, with M8.
 2. **Take the app down around 2026-12-26** (`make app-down`, or ask Claude). Later, `make app-destroy` removes the remaining $2/month.
 3. **Snowflake trial (about 2027-01-28):** Ask the data and the monthly refresh need Snowflake. Before the 2027-02-12 run, either pay-as-you-go (about $1/month for the pipeline) or turn the schedule off (`pipeline_schedule_enabled = false`).
-4. GitHub: push or not. The CI workflow is ready but has never run.
-5. Merging: nothing is merged into `main`. Ask before merging.
+4. ~~GitHub: push or not~~: `main` pushed to the public repository on 2026-12-22; CI passes.
+5. ~~Merging~~: `main` is `m8-deploy` since 2026-12-22.
 6. Before 2027-06-15 (Free plan end): copy `raw/` from the lake to local disk and record a demo for the README.
 
 ## Working with the owner
