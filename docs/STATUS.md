@@ -640,8 +640,8 @@ Branch `m8-deploy` (from `m7-ai`). The owner approved the plan and the cost (abo
 | Docs | `README.md`, `docs/RUNBOOK.md`, `docs/COSTS.md`, `docs/ROADMAP.md` | |
 
 **Verification:**
-- 348 Python tests pass; ruff, mypy and Terraform fmt / validate are clean.
-- Live site, Playwright (`--workers=1`): the smoke test (sign-in, filters, CSV export, profile, peers, model, data health) and the AI test (Ask the data from Snowflake, a brief with 13 of 15 sentences kept) pass. A wrong password and a missing token get 401; `/api/docs` is 404.
+- 348 Python tests, 138 dbt CI checks and 5 web unit tests pass; ruff, mypy, tsc and Terraform fmt / validate are clean.
+- Live site, Playwright (also with both tests in parallel, once the worker loads its model at start): the smoke test (sign-in, filters, CSV export, profile, peers, model, data health) and the AI test (Ask the data from Snowflake, a brief with 13 of 15 sentences kept) pass. A wrong password and a missing token get 401; `/api/docs` is 404.
 - Timings: RDS created in 9 minutes; the first data load took 9 minutes (11.7 M provider-year rows); risk list 0.23–0.44 s once warm.
 
 **Found and fixed during M8:**
