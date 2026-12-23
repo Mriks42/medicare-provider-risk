@@ -8,8 +8,9 @@ investigator web app and AI features that are checked against the data.
 > that of providers who were later excluded for fraud-related reasons. It is not evidence of
 > wrongdoing, and nobody should be treated as a fraudster because of a score.
 
-**Live app:** https://d1ug7fvpl0qoiy.cloudfront.net. It is up only for demos (it costs about
-$1.30 a day while up) and runs in demo mode, with provider names masked. Sign-in is by account.
+**Live app:** https://d1ug7fvpl0qoiy.cloudfront.net. It's up only for demos (about $1.30 a day
+while up), with provider names masked. There's no public sign-up: ask me for a demo login. The
+screenshots below show the main screens.
 
 | Risk list | Provider brief (AI, verified against data) | Ask the data |
 |---|---|---|
