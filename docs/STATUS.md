@@ -1,6 +1,6 @@
 # Status and handoff
 
-Last updated: 2026-12-22, at the M8 checkpoint: the app is deployed to AWS and live at https://d1ug7fvpl0qoiy.cloudfront.net (demo mode), with README, RUNBOOK, COSTS and ROADMAP written. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
+Last updated: 2026-12-22. All milestones M0–M8 are done and approved; the app is live at https://d1ug7fvpl0qoiy.cloudfront.net (demo mode) until about 2026-12-26. Read this first when you resume. It covers what exists, what was decided, and exactly what to do next.
 
 ## Milestones
 
@@ -14,7 +14,7 @@ Last updated: 2026-12-22, at the M8 checkpoint: the app is deployed to AWS and l
 | M5: scoring, monitoring, export, schedule, Fargate | Done; deployed to AWS and run once (see "M5 AWS run"). Owner approved deviations 10–13 and said go for M6 (2026-12-16) | `m5-production`, which contains M4 |
 | M6: API, worker, job queue, investigator app (local, Docker Compose) | Done. Owner approved deviations 14–17 and said go for M7 (2026-12-19) | `m6-app`, which contains M5 |
 | M7: AI features (RAG, Ask the data, briefs) + evaluation | Done; owner said go for M8 (2026-12-21) | `m7-ai`, which contains M6 |
-| M8: deploy to AWS, CI, README / RUNBOOK / COSTS / ROADMAP | **Done; app live, waiting for the owner's review (see "M8 results")** | `m8-deploy`, which contains M7 |
+| M8: deploy to AWS, CI, README / RUNBOOK / COSTS / ROADMAP | **Done; approved by the owner with deviations 18–30 (2026-12-22). App live until about 2026-12-26** | `m8-deploy`, which contains M7 |
 
 Branches are local only. Nothing is pushed: the owner's rule is "don't push". Nothing has been merged to `main` yet either; ask the owner before merging.
 
@@ -166,7 +166,7 @@ BASE_URL=https://d1ug7fvpl0qoiy.cloudfront.net npx playwright test --workers=1  
 
 Terraform commands go through the Makefile, which sets `AWS_PROFILE=mpr` for Terraform only. Pipeline commands take `AWS_PROFILE=mpr-pipeline` from `.env`.
 
-## Deviations from the brief (1–17 approved by the owner: 10–13 on 2026-12-16, 14–17 on 2026-12-19; 18–24 (M7) and 25–30 (M8) are choices to confirm)
+## Deviations from the brief (all approved by the owner: 10–13 on 2026-12-16, 14–17 on 2026-12-19, 18–30 on 2026-12-22)
 
 1. **App Runner → ECS Fargate + API Gateway HTTP API (VPC Link + Cloud Map).** App Runner is closed to new AWS customers.
 2. **Snowflake loads through an internal stage, not the S3 external stage.** The account is an AWS "projects" account, and its unmodifiable managed RCP `DenyAnyoneOutsideMyOrgAndAWS` denies `sts:*` and `s3:*` to principals outside the AWS organization, Snowflake's IAM user included. `SYSTEM$VALIDATE_STORAGE_INTEGRATION` fails with "not authorized to perform sts:AssumeRole".
@@ -191,20 +191,20 @@ Terraform commands go through the Makefile, which sets `AWS_PROFILE=mpr` for Ter
 15. **(M6, approved) A privacy-safe demo mode** (`MASK_PROVIDER_NAMES=true`) replaces names, the shown NPI, city and ZIP with stable pseudonyms in every API response and export. The screenshots use it. A risk tier next to a real person's name, in a file that might one day be public, reads like an accusation. Off by default: investigators see real data.
 16. **(M6, approved) Frontend versions:** React Router 7, TanStack Table 8, TypeScript 5.9 and Vite 7 are pinned instead of the newest majors (8, 9, 7, 8), whose APIs are new. Light theme only.
 17. **(M6, approved) Sessions:** the token lives in sessionStorage (closing the tab signs out) and expires after `JWT_EXPIRES_MINUTES` (60); there are no refresh tokens. Users are created with `make create-user`; there is no sign-up page.
-18. **(M7, to confirm) RAG corpus = OIG catalogs only (91 documents).** PLAN.md also listed the CMS MLN booklet "Medicare Fraud & Abuse", but no CMS catalog page links to it (checked `cms.gov/fraud` and the MLN compliance pages), and the rule is to discover URLs from catalogs. 4 of the 91 are scanned PDFs without a text layer: listed, not searchable (no OCR).
-19. **(M7, to confirm) Embedding model `all-MiniLM-L6-v2` (384 dimensions)**, chosen on the evaluation over `bge-small-en-v1.5`: equal or better on both retrieval tests, about 3 times faster to embed on a CPU, smaller. Changing it later re-embeds automatically (the asset compares models).
-20. **(M7, to confirm) The API never holds the LLM key.** Only the worker gets `ANTHROPIC_API_KEY`; it registers the `ask` and `brief` jobs only when it can run them and publishes them in `app.workers` heartbeats. The app shows AI features only while such a worker is alive. Without a key, the app works and the AI features are hidden.
-21. **(M7, to confirm) Briefs never send identity to the LLM.** Facts contain no name, NPI, address or city; the brief says "the provider". In demo mode, Ask the data results are masked before the LLM writes the answer.
-22. **(M7, to confirm) Additions beyond the brief:** (a) the Ask the data answer is checked like a brief: a sentence whose number is not in the query result is removed; (b) a per-investigator cap of 100 AI jobs per 24 hours (`AI_DAILY_JOBS_PER_USER`); (c) verdict language ("committed fraud", "is guilty", ...) is removed from briefs and answers.
-23. **(M7, to confirm) Schema retrieval at view level, top 4 views to the LLM (6 on the retry).** With 9 views every question's views are in the top 4 (eval). It keeps prompts short now and scales when views are added.
-24. **(M7, to confirm) The worker image is 2.4 GB** because sentence-transformers needs torch (CPU-only wheels; the CUDA build would be several GB more). For M8: about 0.7 GB compressed in ECR (a few cents a month) and a slower first pull on Fargate. A lighter ONNX runtime would need a different library than the brief's sentence-transformers.
+18. **(M7, approved) RAG corpus = OIG catalogs only (91 documents).** PLAN.md also listed the CMS MLN booklet "Medicare Fraud & Abuse", but no CMS catalog page links to it (checked `cms.gov/fraud` and the MLN compliance pages), and the rule is to discover URLs from catalogs. 4 of the 91 are scanned PDFs without a text layer: listed, not searchable (no OCR).
+19. **(M7, approved) Embedding model `all-MiniLM-L6-v2` (384 dimensions)**, chosen on the evaluation over `bge-small-en-v1.5`: equal or better on both retrieval tests, about 3 times faster to embed on a CPU, smaller. Changing it later re-embeds automatically (the asset compares models).
+20. **(M7, approved) The API never holds the LLM key.** Only the worker gets `ANTHROPIC_API_KEY`; it registers the `ask` and `brief` jobs only when it can run them and publishes them in `app.workers` heartbeats. The app shows AI features only while such a worker is alive. Without a key, the app works and the AI features are hidden.
+21. **(M7, approved) Briefs never send identity to the LLM.** Facts contain no name, NPI, address or city; the brief says "the provider". In demo mode, Ask the data results are masked before the LLM writes the answer.
+22. **(M7, approved) Additions beyond the brief:** (a) the Ask the data answer is checked like a brief: a sentence whose number is not in the query result is removed; (b) a per-investigator cap of 100 AI jobs per 24 hours (`AI_DAILY_JOBS_PER_USER`); (c) verdict language ("committed fraud", "is guilty", ...) is removed from briefs and answers.
+23. **(M7, approved) Schema retrieval at view level, top 4 views to the LLM (6 on the retry).** With 9 views every question's views are in the top 4 (eval). It keeps prompts short now and scales when views are added.
+24. **(M7, approved) The worker image is 2.4 GB** because sentence-transformers needs torch (CPU-only wheels; the CUDA build would be several GB more). For M8: about 0.7 GB compressed in ECR (a few cents a month) and a slower first pull on Fargate. A lighter ONNX runtime would need a different library than the brief's sentence-transformers.
 
-25. **(M8, to confirm) Deploys run from the laptop; GitHub Actions does CI only.** `make deploy` builds the arm64 images, pushes them, applies the new task definitions and publishes the web build. Deviation 7's AWS-side options (CodePipeline / CodeBuild with a GitHub connection, Amplify) were not tried: they pull from GitHub, and nothing is pushed (the owner's rule). They can be revisited once the repository is on GitHub.
-26. **(M8, to confirm) The worker runs on regular Fargate**, not Spot: Fargate Spot for ARM64 tasks wasn't verified on this account. `worker_use_spot = true` switches it (about 70% less for the worker).
-27. **(M8, to confirm) Demo mode is on in AWS** (`mask_provider_names = true`): a public URL should not show a risk tier next to a real person's name. Set it to false in `terraform.tfvars` for real use.
-28. **(M8, to confirm) CI covers the brief's list except Playwright**, which needs a running stack with data; it runs against the live site instead (`--workers=1`). CI builds the images for amd64 to check the Dockerfiles; the deployed arm64 images are built on the laptop.
+25. **(M8, approved) Deploys run from the laptop; GitHub Actions does CI only.** `make deploy` builds the arm64 images, pushes them, applies the new task definitions and publishes the web build. Deviation 7's AWS-side options (CodePipeline / CodeBuild with a GitHub connection, Amplify) were not tried: they pull from GitHub, and nothing is pushed (the owner's rule). They can be revisited once the repository is on GitHub.
+26. **(M8, approved) The worker runs on regular Fargate**, not Spot: Fargate Spot for ARM64 tasks wasn't verified on this account. `worker_use_spot = true` switches it (about 70% less for the worker).
+27. **(M8, approved) Demo mode is on in AWS** (`mask_provider_names = true`): a public URL should not show a risk tier next to a real person's name. Set it to false in `terraform.tfvars` for real use.
+28. **(M8, approved) CI covers the brief's list except Playwright**, which needs a running stack with data; it runs against the live site instead (`--workers=1`). CI builds the images for amd64 to check the Dockerfiles; the deployed arm64 images are built on the laptop.
 29. **(M8, addition the owner asked for) `make app-destroy` / `make app-install`** remove and restore what `app-down` keeps (secrets, roles, snapshots, app images), so the app can cost $0. App secrets have no recovery window, so their names can be reused at once.
-30. **(M8, to confirm) Interactive API docs are off in AWS** (`API_DOCS=false`); they stay on locally.
+30. **(M8, approved) Interactive API docs are off in AWS** (`API_DOCS=false`); they stay on locally.
 
 ## M2 results (checkpoint, 2026-12-15)
 
@@ -658,7 +658,7 @@ Branch `m8-deploy` (from `m7-ai`). The owner approved the plan and the cost (abo
 **Known gaps** (docs/ROADMAP.md): the API Gateway endpoint is reachable directly (behind auth and throttling, without CloudFront's headers); CloudFront uses its default certificate (TLSv1 minimum); no WAF; Playwright isn't in CI; the worker image is 2.4 GB (PyTorch); the CI workflow hasn't run on GitHub.
 
 **Open for the owner:**
-1. Confirm deviations 18–24 (M7) and 25–30 (M8).
+1. ~~Confirm deviations 18–24 (M7) and 25–30 (M8)~~: approved 2026-12-22, with M8.
 2. **Take the app down around 2026-12-26** (`make app-down`, or ask Claude). Later, `make app-destroy` removes the remaining $2/month.
 3. **Snowflake trial (about 2027-01-28):** Ask the data and the monthly refresh need Snowflake. Before the 2027-02-12 run, either pay-as-you-go (about $1/month for the pipeline) or turn the schedule off (`pipeline_schedule_enabled = false`).
 4. GitHub: push or not. The CI workflow is ready but has never run.
