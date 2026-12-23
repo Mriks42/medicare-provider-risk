@@ -464,3 +464,35 @@ def test_question_set_is_well_formed() -> None:
         assert set(q.get("views") or []) | set(q.get("views_any") or []) <= views, q["id"]
         assert q.get("views") or q.get("views_any"), q["id"]
         assert "AGENT." not in q["reference_sql"].upper(), "references must not use the agent views"
+
+
+def test_worker_loads_the_embedding_model_before_the_first_ai_job() -> None:
+    """The first Ask-the-data question after a start took 51 s on the AWS worker while the model
+    loaded (M8); the worker now loads it at start, only when it runs AI jobs."""
+    from mpr_worker.main import warm_up
+
+    class Recorder:
+        def __init__(self) -> None:
+            self.calls: list[list[str]] = []
+
+        def embed(self, texts: list[str], *, query: bool = False) -> Any:
+            self.calls.append(texts)
+            return HashingEmbedder().embed(texts, query=query)
+
+    class Runtime:
+        def __init__(self) -> None:
+            self.embedder = Recorder()
+
+    ai = Runtime()
+    warm_up(ai, ["provider_export"])  # no AI jobs: nothing to load
+    assert ai.embedder.calls == []
+    warm_up(ai, ["provider_export", "ask", "brief"])
+    assert ai.embedder.calls == [["warm-up"]]
+    warm_up(None, ["ask"])  # no AI runtime (no key): nothing to do
+
+    class Broken:
+        @property
+        def embedder(self) -> Any:
+            raise RuntimeError("no model files")
+
+    warm_up(Broken(), ["brief"])  # logged, never raised: the first job tries again

@@ -19,7 +19,7 @@ import signal
 import socket
 import time
 import traceback
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -106,6 +106,21 @@ def make_ai_runtime(ctx: Context) -> Any:
         return None
 
 
+def warm_up(ai: Any, kinds: Iterable[str]) -> None:
+    """Load the embedding model before the first job. On the AWS worker (0.25 vCPU) importing
+    torch and loading the model takes about 30 s, which otherwise lands on the first Ask-the-data
+    question or brief after every start (51 s in the M8 smoke test)."""
+    if ai is None or not {"ask", "brief"} & set(kinds):
+        return
+    started = time.monotonic()
+    try:
+        ai.embedder.embed(["warm-up"], query=True)
+    except Exception:  # the first AI job will try again
+        log.exception("embedding model warm-up failed")
+        return
+    log.info("embedding model loaded in %.1f s", time.monotonic() - started)
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     settings = get_settings()
@@ -114,6 +129,7 @@ def main() -> None:
     ctx = Context(engine=engine, storage=build_storage(settings), settings=settings)
     ctx.ai = make_ai_runtime(ctx)
     handlers, why_off = build_handlers(ctx)
+    warm_up(ctx.ai, handlers)
     name = worker_name()
     started = datetime.now(UTC)
     stopping = False
