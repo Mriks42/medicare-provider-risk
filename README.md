@@ -1,5 +1,7 @@
 # Medicare Provider Risk
 
+[![CI](https://github.com/Mriks42/medicare-provider-risk/actions/workflows/ci.yml/badge.svg)](https://github.com/Mriks42/medicare-provider-risk/actions/workflows/ci.yml)
+
 Ranks Medicare providers by fraud risk using public US government data, so investigators can decide
 where to look first. A data and ML platform on AWS and Snowflake, refreshed monthly, with an
 investigator web app and AI features that are checked against the data.
@@ -36,44 +38,42 @@ screenshots below show the main screens.
 ## Architecture
 
 ```mermaid
-flowchart LR
-  subgraph sources["Official sources (URLs found from catalogs at run time)"]
-    CMS["CMS Part B by provider<br/>data.cms.gov"]
-    LEIE["HHS-OIG LEIE<br/>monthly exclusions"]
-    NPPES["NPI Registry API"]
-    OIG["HHS-OIG fraud alerts<br/>and compliance guides"]
+flowchart TB
+  SRC["Official sources<br/>CMS billing · HHS-OIG exclusions · NPI Registry · OIG guidance<br/>(URLs found from catalogs at run time)"]
+
+  subgraph monthly["Monthly pipeline: EventBridge → ECS Fargate task (Dagster)"]
+    direction TB
+    ING["Ingest<br/>checksum manifest, idempotent"]
+    LAKE[("S3 data lake<br/>raw files + serving snapshots")]
+    SF[("Snowflake + dbt<br/>staging → clean → features → labels → serving")]
+    ML["LightGBM scoring<br/>+ SHAP reasons"]
+    ING --> LAKE
+    LAKE -->|"internal stage"| SF
+    SF <--> ML
+    SF -->|"Parquet export"| LAKE
   end
 
-  subgraph pipeline["Monthly pipeline: EventBridge → ECS Fargate task (Dagster + dbt)"]
-    INGEST["ingest"] --> DBT["dbt: clean, features,<br/>labels, serving"]
-    DBT --> SCORE["LightGBM scoring<br/>+ explanations"]
-    SCORE --> MON["monitoring:<br/>freshness, drift, live check"]
-    MON --> EXPORT["serving export"]
+  subgraph app["Investigator app on AWS (up for demos)"]
+    direction TB
+    CF["CloudFront<br/>React web app from S3"]
+    GW["API Gateway HTTP API<br/>VPC Link + Cloud Map"]
+    API["API · FastAPI<br/>ECS Fargate"]
+    WK["Worker · exports, AI jobs<br/>ECS Fargate"]
+    PG[("RDS PostgreSQL<br/>+ pgvector")]
+    CF -->|"/api/*"| GW --> API --> PG
+    WK --> PG
   end
 
-  sources --> INGEST
-  INGEST --> LAKE[("S3 lake<br/>raw + Parquet")]
-  LAKE --> SF[("Snowflake<br/>RAW → CLEAN → FEATURES → SERVING")]
-  DBT --- SF
-  EXPORT --> LAKE
-  EXPORT --> RDS[("RDS PostgreSQL<br/>+ pgvector")]
-
-  subgraph app["App (up only for demos)"]
-    CF["CloudFront<br/>web from S3"] -->|"/api/*"| APIGW["API Gateway<br/>HTTP API"]
-    APIGW -->|"VPC Link + Cloud Map"| API["ECS Fargate: API<br/>FastAPI"]
-    API --> RDS
-    WORKER["ECS Fargate: worker<br/>exports, briefs, Ask"] --> RDS
-  end
-
+  SRC --> ING
+  LAKE -->|"load"| PG
   USER["Investigator"] --> CF
-  WORKER -->|"AGENT_READER, read-only views"| SF
-  WORKER --> CLAUDE["Claude API"]
-  SM["Secrets Manager"] -.-> pipeline
-  SM -.-> app
+  WK -->|"Ask the data: read-only views"| SF
+  WK --> CLAUDE["Claude API"]
 ```
 
-- **Data:** raw files are archived in S3 exactly as downloaded, with a manifest (URL, size,
-  checksum). Snowflake loads them through an internal stage. dbt builds the clean layer, the
+- **Data:** every download is archived in S3 (CMS files converted to Parquet on the way in, the
+  exclusion files also kept as the original CSV), with a manifest of URL, release date and the
+  original's SHA-256, so reruns are idempotent. Snowflake loads them through an internal stage. dbt builds the clean layer, the
   LEIE → NPI matching, features (peer z-scores within specialty and state, trends, patient mix) and
   labels (fraud-related exclusion within 2 years after the billing year, with no-leakage tests).
 - **Model:** LightGBM against a peer-outlier rule, logistic regression and Isolation Forest, tracked
