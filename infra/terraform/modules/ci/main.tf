@@ -1,18 +1,12 @@
-# Module: ci                                              (resources arrive in M8)
+# Module: ci (not used: blocked on this account)
 #
-# GitHub Actions authenticates to AWS with OIDC, so there are no long-lived AWS keys.
-#
-# Planned resources:
-#   - IAM OIDC identity provider for token.actions.githubusercontent.com
-#   - IAM role <name_prefix>-github-deploy, trusted only for
-#     repo:<github_repository>:ref:refs/heads/main (deploys)
-#   - IAM role <name_prefix>-github-plan, trusted for pull requests (read-only
-#     terraform plan, optional)
-#   - Deploy permissions: ECR push to the 3 repositories; ECS register-task-definition
-#     and update-service on this project's cluster; iam:PassRole on this project's
-#     task roles only; s3:PutObject/DeleteObject on the web bucket;
-#     cloudfront:CreateInvalidation on the distribution
-#   Created only when github_repository is set.
+# The plan was GitHub Actions deploying through OIDC (no long-lived AWS keys): an IAM OIDC
+# provider for token.actions.githubusercontent.com, a deploy role trusted only for
+# repo:<github_repository>:ref:refs/heads/main, and narrow deploy permissions (ECR push, ECS
+# update-service, iam:PassRole on this project's task roles, the web bucket, a CloudFront
+# invalidation). This AWS account's SCP denies creating OIDC providers, so in M8 GitHub runs CI
+# only (.github/workflows/ci.yml) and deploys run from the laptop (make app-push / deploy).
+# The module has no resources.
 
 terraform {
   required_providers {

@@ -1,0 +1,100 @@
+# CI only: lint, tests, dbt on fixtures, Terraform checks, the web build, image builds. No AWS and no
+# deploy: this AWS account's SCP blocks GitHub OIDC providers, and long-lived AWS keys in GitHub
+# are not an option, so deploys run from the laptop (make app-push / app-up / deploy; RUNBOOK).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (lint, tests, dbt on fixtures)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      # the Postgres integration tests (app schema, real loader, pgvector) run against this
+      postgres:
+        image: pgvector/pgvector:0.8.1-pg17
+        env:
+          POSTGRES_USER: mpr
+          POSTGRES_PASSWORD: mpr-ci-only
+          POSTGRES_DB: mpr
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U mpr" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: mpr
+      POSTGRES_USER: mpr
+      POSTGRES_PASSWORD: mpr-ci-only
+      STORAGE_BACKEND: local
+      ANTHROPIC_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make lint
+      - run: make test
+      - run: make dbt-ci
+
+  terraform:
+    name: Terraform (fmt, validate)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+      - run: make tf-fmt-check
+      - run: make tf-validate
+
+  web:
+    name: Web (typecheck, unit tests, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  images:
+    name: Docker image (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: api
+            dockerfile: apps/api/Dockerfile
+          - image: worker
+            dockerfile: apps/worker/Dockerfile
+          - image: pipeline
+            dockerfile: pipeline/Dockerfile
+    steps:
+      - uses: actions/checkout@v5
+      # builds only (native amd64 here; the deployed images are arm64, built by make app-push)
+      - run: docker build -f ${{ matrix.dockerfile }} --build-arg GIT_SHA=${{ github.sha }} -t mpr-${{ matrix.image }}:ci .
